@@ -788,5 +788,11 @@
     "kind": "rss",
     "url": "https://www.zougla.gr/feed/",
     "referer": "https://www.zougla.gr"
+  },
+  {
+    "source": "Sofokleousin",
+    "kind": "rss",
+    "url": "https://www.sofokleousin.gr/feed/",
+    "referer": "https://www.sofokleousin.gr"
   }
 ]
