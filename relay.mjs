@@ -18,10 +18,11 @@
  * No dependencies; runs on the runner's Node 20+ (global fetch).
  * Secrets: FETCHER_URL + FETCHER_SECRET (repo Actions secrets).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isHtmlWall } from "./html-wall.mjs";
 import { selectTargets } from "./fast-filter.mjs";
-import { measureEnabled, measuredPrimary, summarize } from "./ua-measure.mjs";
+import { honestHeaders, isChallenge, ACCEPT_LANGUAGE, HONEST_UA } from "./honest-headers.mjs";
+import { gnMeasureEnabled, createGnMeasure } from "./gn-measure.mjs";
 
 const FETCHER_URL = process.env.FETCHER_URL;
 const FETCHER_SECRET = process.env.FETCHER_SECRET;
@@ -43,10 +44,11 @@ if (FAST && (UNKNOWN_ONLY.length > 0 || TARGETS.length === 0)) {
   process.exit(1);
 }
 
-// Ζ5: μέτρηση ζεύγους έντιμη/Chrome, ΜΟΝΟ σε run με `measure_ua=true`, ποτέ στη
-// γρήγορη λωρίδα. Δες ua-measure.mjs.
-const MEASURING = measureEnabled(process.env, FAST);
-const uaMeasure = [];
+// Ζ5: σύγκριση ροής εκδότη με Google News, ΜΟΝΟ σε run με `measure_gn=true`,
+// ποτέ στη γρήγορη λωρίδα. Δες gn-measure.mjs.
+const GN_MEASURE = gnMeasureEnabled(process.env, FAST)
+  ? createGnMeasure({ headers: honestHeaders("rss") })
+  : null;
 
 /** How many publishers are in flight at once. Small on purpose: the run has
  * half an hour of headroom, and a burst of seventy simultaneous requests is
@@ -79,11 +81,9 @@ import {
 
 const MAX_PAYLOAD = 1_900_000;
 
-const BROWSER_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
-  "Accept-Language": "el-GR,el;q=0.9,en;q=0.8",
-};
+// Ζ5: η ταυτότητα των αναλύσεων Google (σελίδα + batchexecute). Το Accept το
+// βάζει η ίδια η resolve-google.mjs ανά αίτημα.
+const RESOLVE_HEADERS = { "User-Agent": HONEST_UA, "Accept-Language": ACCEPT_LANGUAGE };
 
 /** ⛔ ΤΟ ΤΑΒΑΝΙ ΤΟΥ 3236: αναλύσεις ανά run για τους κύριους στόχους Google
  * News, ΟΛΟΙ μαζί. Κάθε ανάλυση είναι το πολύ δύο αιτήματα (σελίδα και
@@ -101,31 +101,13 @@ const { memo, found: memoFound } = loadMemo(GN_LINKS_FILE);
 const memoLoaded = Object.values(memo.t).reduce((s, e) => s + Object.keys(e).length, 0);
 const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
 
-const ACCEPT = {
-  wpjson: "application/json, text/plain, */*",
-  html: "text/html,*/*",
-  rss: "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
-  sitemap: "application/xml, text/xml;q=0.9, */*;q=0.8",
-};
-
-async function fetchPayload(t, observe) {
+async function fetchPayload(t) {
   const res = await fetch(t.url, {
-    headers: {
-      ...BROWSER_HEADERS,
-      Accept: ACCEPT[t.kind] ?? "*/*",
-      Referer: t.referer,
-    },
+    // Ζ5: ΜΟΝΟ η έντιμη ταυτότητα, χωρίς κεφαλίδα αναφοράς (honest-headers.mjs).
+    headers: honestHeaders(t.kind),
     redirect: "follow",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  // Ζ5: το ΠΡΩΤΟ status της διαδρομής, πριν από το retry (ua-measure.mjs).
-  if (observe && !t._retried)
-    observe({
-      status: res.status,
-      server: res.headers.get("server"),
-      cfRay: res.headers.get("cf-ray"),
-      cfMitigated: res.headers.get("cf-mitigated"),
-    });
   // A single 503 from an aggregator is usually a momentary rate-limit
   // rather than a wall; one cheap retry recovers most of them.
   //
@@ -139,9 +121,20 @@ async function fetchPayload(t, observe) {
   // Measured 2026-08-01: every run for weeks took 0.4-0.6 min; the two runs
   // after a permanently-503ing origin was added took 12.3 min and were
   // cancelled. The origin was the trigger, this was the fault.
+  //
+  // ⛔ Ζ5: ΜΙΑ ΣΕΛΙΔΑ ΠΡΟΚΛΗΣΗΣ ΔΕΝ ΕΙΝΑΙ ΠΑΡΟΔΙΚΟ ΣΦΑΛΜΑ. Το Cloudflare απαντά
+  // 503 «Just a moment» όταν αρνείται· το δεύτερο αίτημα ήταν επανάληψη μετά
+  // από άρνηση. Ξαναζητιέται μόνο ένα 503 που ΔΕΝ είναι πρόκληση.
   if (res.status === 503 && !t._retried) {
-    await new Promise((r) => setTimeout(r, 3000));
-    return fetchPayload({ ...t, _retried: true });
+    const body503 = await res.text().catch(() => "");
+    if (!isChallenge(res.headers.get("cf-mitigated"), body503)) {
+      await new Promise((r) => setTimeout(r, 3000));
+      return fetchPayload({ ...t, _retried: true });
+    }
+    const err = new Error("publisher HTTP 503 (σελίδα πρόκλησης, χωρίς επανάληψη)");
+    err.status = 503;
+    err.snippet = body503.slice(0, 160).replace(/\s+/g, " ").trim();
+    throw err;
   }
   if (!res.ok) {
     // Ο ΚΩΔΙΚΟΣ ΤΑΞΙΔΕΥΕΙ ΜΕ ΤΟ ΣΦΑΛΜΑ. Ήταν μόνο μέσα στο κείμενο του
@@ -250,11 +243,11 @@ async function knownLinks(links) {
  * where GOOGLE_NEWS_FULL_ANSWER must equal GN_FULL_ANSWER here. */
 const GN_FULL_ANSWER = 95;
 
-async function fetchPrimary(t, observe) {
-  if (!t.wideUrl) return fetchPayload(t, observe);
+async function fetchPrimary(t) {
+  if (!t.wideUrl) return fetchPayload(t);
   let wide;
   try {
-    wide = await fetchPayload({ ...t, url: t.wideUrl }, observe);
+    wide = await fetchPayload({ ...t, url: t.wideUrl });
   } catch {
     return fetchPayload(t);
   }
@@ -278,12 +271,10 @@ async function relayOne(t) {
   let refusalMessage = null;
   let resolvedNote = "";
   try {
-    payload = await measuredPrimary({
-      target: t,
-      enabled: MEASURING,
-      chromeCall: (observe) => fetchPrimary(t, observe),
-      record: (entry) => uaMeasure.push(entry),
-    });
+    payload = await fetchPrimary(t);
+    // Ζ5 measure_gn: ΜΟΝΟ ροή που ήρθε από τον ίδιο τον εκδότη (καμία εφεδρική,
+    // κανένας κύριος στόχος Google). Κανένα επιπλέον αίτημα προς τον εκδότη.
+    if (GN_MEASURE && !isGoogleNewsPrimary(t)) await GN_MEASURE.consider(t, payload);
   } catch (e) {
     // Only a document-shaped source has a meaningful fallback; a wp-json or
     // homepage-scrape mapper cannot read an aggregator feed.
@@ -314,7 +305,7 @@ async function relayOne(t) {
     // και θα έμπαινε δεύτερη φορά.
     if (!isGoogleNewsPrimary(t)) {
       try {
-        const r = await resolveAggregatorLinks(payload, BROWSER_HEADERS, () =>
+        const r = await resolveAggregatorLinks(payload, RESOLVE_HEADERS, () =>
           markRefused(gn),
         );
         payload = r.xml;
@@ -341,7 +332,7 @@ async function relayOne(t) {
         memo,
         ctx: gn,
         today,
-        resolve: (link) => resolveGoogleNewsUrl(link, BROWSER_HEADERS),
+        resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
         known: knownLinks,
         concurrency: RESOLVE_CONCURRENCY,
       });
@@ -423,21 +414,23 @@ if (fallbacks.length > 0) {
   console.log(`  aggregator-substituted: ${fallbacks.join(", ")}`);
 }
 
-if (MEASURING) {
-  for (const e of uaMeasure)
+if (GN_MEASURE) {
+  for (const e of GN_MEASURE.entries)
     console.log(
-      `Ζ5 ${e.source}: έντιμη ${e.honest.status ?? e.honest.error}${e.honest.challenge ? " πρόκληση" : ""}${e.honest.wall ? " τείχος" : ""}` +
-        ` · chrome ${e.chrome.status ?? e.chrome.error}${e.chrome.challenge ? " πρόκληση" : ""}${e.chrome.wall ? " τείχος" : ""} → ${e.verdict}`,
+      `Ζ5 GN ${e.source}: Google ${e.gnStatus ?? e.error}` +
+        (typeof e.matched === "number"
+          ? ` · εκδότης 24ω ${e.publisher24h} · στο Google ${e.matched} · καθυστέρηση ${e.delayMinutesMedian ?? "-"}′ · περίληψη ${e.publisherDescMedian ?? "-"}/${e.gnDescMedian ?? "-"}`
+          : ""),
     );
-  const s = summarize(uaMeasure);
+  const s = GN_MEASURE.summary();
   console.log(
-    `Ζ5 μέτρηση: ${uaMeasure.length} ζεύγη · έντιμη ok ${s["honest-ok"]} · αρνείται μόνο την έντιμη ${s["honest-refused"]} · ` +
-      `αρνείται και τις δύο ${s["both-refused"]} · αβέβαιες ${s.uncertain}`,
+    `Ζ5 GN μέτρηση: ${s.compared}/${s.sources} πηγές · τίτλοι εκδότη 24ω ${s.publisher24h} · στο Google ${s.matched} (${s.coveragePct ?? "-"}%) · ` +
+      `διάμεση καθυστέρηση ${s.delayMinutesMedianOfMedians ?? "-"}′${s.stopped ? ` · ΣΤΑΣΗ ${s.stopped}` : ""}`,
   );
   try {
-    writeFileSync("ua-measure.json", JSON.stringify({ at: new Date().toISOString(), summary: s, entries: uaMeasure }, null, 1));
+    GN_MEASURE.write("gn-measure.json");
   } catch (e) {
-    console.error(`Ζ5: ua-measure.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.message}`);
+    console.error(`Ζ5: gn-measure.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.message}`);
   }
 }
 

@@ -23,6 +23,8 @@
  *
  * Env: WALK_URL, WALK_SECRET.
  */
+import { honestHeaders } from "./honest-headers.mjs";
+
 const WALK_URL = process.env.WALK_URL;
 const WALK_SECRET = process.env.WALK_SECRET;
 
@@ -32,12 +34,9 @@ const BUDGET_MS = 9 * 60 * 1000;
 const PAGE_GAP_MS = 400;
 const FETCH_TIMEOUT_MS = 30_000;
 
-const BROWSER_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
-  Accept: "application/json, text/plain, */*",
-  "Accept-Language": "el-GR,el;q=0.9,en;q=0.8",
-};
+// Ζ5 (29/11/2026): έντιμη ταυτότητα, χωρίς κεφαλίδα αναφοράς (honest-headers.mjs).
+// Αρχείο που αρνείται σταματά να περπατιέται: το αποφασίζει ο Worker (applyRefusals).
+const WALK_HEADERS = honestHeaders("wpjson");
 
 if (!WALK_URL || !WALK_SECRET) {
   console.error("WALK_URL / WALK_SECRET not configured");
@@ -61,7 +60,7 @@ async function walkApi(path, init = {}) {
 
 async function readPage(url) {
   const res = await fetch(url, {
-    headers: { ...BROWSER_HEADERS, Referer: new URL(url).origin },
+    headers: WALK_HEADERS,
     redirect: "follow",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });

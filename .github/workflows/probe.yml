@@ -22,7 +22,7 @@ name: probe
 #   gh workflow run probe.yml --repo chdimosthenis/feed-relay \
 #     -f url=https://www.thecaller.gr/robots.txt
 #   gh workflow run probe.yml --repo chdimosthenis/feed-relay \
-#     -f url=http://www.dimotisnews.gr/sitemap.xml -f accept=sitemap -f referer=https://dimotisnews.gr
+#     -f url=http://www.dimotisnews.gr/sitemap.xml -f accept=sitemap
 #
 # ⚠ ΔΥΟ ΦΟΡΕΣ ΜΕ ΑΠΟΣΤΑΣΗ ΠΡΙΝ ΓΡΑΨΕΙΣ «ΑΠΑΝΤΑ». Μετρημένο 2026-08-19: τέσσερις
 # πηγές άλλαξαν ετυμηγορία ανάμεσα σε δύο κύκλους επτά λεπτών (abort → 200).
@@ -40,11 +40,6 @@ on:
         default: rss
         type: choice
         options: [rss, sitemap, wpjson, html, none]
-      referer:
-        description: "Referer, αν ο εκδότης τον απαιτεί (κενό = κανένας)"
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
@@ -58,11 +53,11 @@ jobs:
         env:
           URL: ${{ inputs.url }}
           ACCEPT_KIND: ${{ inputs.accept }}
-          REFERER: ${{ inputs.referer }}
         run: |
           set -u
-          # Οι ΙΔΙΕΣ κεφαλίδες με το relay.mjs (BROWSER_HEADERS + ACCEPT).
-          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36'
+          # Ζ5 (29/11/2026): οι ΙΔΙΕΣ κεφαλίδες με το relay.mjs, δηλαδή η έντιμη
+          # ταυτότητα του honest-headers.mjs, χωρίς κεφαλίδα αναφοράς.
+          UA='tokastoraki-fetcher/1.0 (+https://tokastoraki.gr)'
           case "$ACCEPT_KIND" in
             wpjson)  ACCEPT='application/json, text/plain, */*' ;;
             html)    ACCEPT='text/html,*/*' ;;
@@ -74,14 +69,12 @@ jobs:
           echo "== ΑΙΤΗΜΑ =="
           echo "url:      $URL"
           echo "accept:   $ACCEPT"
-          echo "referer:  ${REFERER:-<κανένας>}"
           echo "ώρα UTC:  $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "runner IP (για το μητρώο): $(curl -s --max-time 10 https://api.ipify.org || echo άγνωστη)"
           echo
 
           ARGS=(-sS -D headers.txt -o body.bin --max-time 30 -A "$UA"
                 -H "Accept: $ACCEPT" -H "Accept-Language: el-GR,el;q=0.9,en;q=0.8")
-          if [ -n "$REFERER" ]; then ARGS+=(-H "Referer: $REFERER"); fi
 
           # ⚠ ΧΩΡΙΣ `-f`: θέλουμε ΤΟ ΣΩΜΑ του 403, εκεί ζει η διάγνωση
           # («Just a moment…», «Verifying your browser…», «error code: 1016»).

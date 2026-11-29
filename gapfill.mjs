@@ -23,13 +23,8 @@
  * posts nothing, so the right URL and window are measured before any write.
  */
 import { pathToFileURL } from "node:url";
+import { honestHeaders } from "./honest-headers.mjs";
 
-const BROWSER_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
-  "Accept-Language": "el-GR,el;q=0.9,en;q=0.8",
-  Accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
-};
 const MAX_PAYLOAD = 1_900_000;
 
 /** Same registrable site, ignoring a leading "www.". */
@@ -90,7 +85,8 @@ async function main() {
   if (!(KIND in ENTRY)) throw new Error(`kind ${KIND} not supported (rss | sitemap)`);
   if (!sameSite(url, REFERER)) throw new Error(`url and referer are not the same site: ${url} / ${REFERER}`);
   const res = await fetch(url, {
-    headers: { ...BROWSER_HEADERS, Referer: REFERER },
+    // Ζ5: έντιμη ταυτότητα, χωρίς κεφαλίδα αναφοράς. Το REFERER μένει μόνο ως έλεγχος ίδιου ιστότοπου.
+    headers: honestHeaders(KIND),
     redirect: "follow",
     signal: AbortSignal.timeout(25_000),
   });

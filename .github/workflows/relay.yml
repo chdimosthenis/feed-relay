@@ -3,14 +3,16 @@ name: relay
 on:
   schedule:
     - cron: "*/30 * * * *"
-  # Ζ5 (29/11/2026): `measure_ua=true` κάνει ΑΥΤΟ το run να στείλει, πριν από το
-  # κανονικό αίτημα κάθε στόχου, ΕΝΑ αίτημα με την έντιμη ταυτότητα, χωρίς
-  # επανάληψη (ua-measure.mjs). Η προεπιλογή false: τα προγραμματισμένα runs και
-  # το dispatch του fetcher ({ref:"main"}, χωρίς inputs) δεν αλλάζουν.
+  # Ζ5 (29/11/2026): `measure_gn=true` κάνει ΑΥΤΟ το run να ρωτήσει το Google News
+  # ΜΙΑ φορά για ≈20 πηγές που ήρθαν κατευθείαν από τον εκδότη, και να συγκρίνει
+  # τους τίτλους (gn-measure.mjs). Αιτήματα μόνο προς news.google.com. Η
+  # προεπιλογή false: τα προγραμματισμένα runs και το dispatch του fetcher
+  # ({ref:"main"}, χωρίς inputs) δεν αλλάζουν. (Η `measure_ua` της πρώτης
+  # μέτρησης βγήκε: χωρίς Chrome δεν υπάρχει δεύτερη πλευρά να μετρηθεί.)
   workflow_dispatch:
     inputs:
-      measure_ua:
-        description: "Ζ5: μέτρηση ζεύγους έντιμη/Chrome, ένα αίτημα ανά στόχο"
+      measure_gn:
+        description: "Ζ5: σύγκριση ροής εκδότη με Google News, ≈20 πηγές, ένα ερώτημα η καθεμία"
         required: false
         type: boolean
         default: false
@@ -56,16 +58,25 @@ jobs:
           # Αναλύσεις ανά run για ΟΛΟΥΣ τους κύριους στόχους μαζί, δύο αιτήματα
           # προς το Google η καθεμία. "0" είναι η ήπια επαναφορά: κανένα νέο
           # αίτημα, και η μνήμη κρατά τη διεύθυνση όσων έφυγαν ήδη.
-          GN_PRIMARY_RESOLVE_CAP: "100"
-          RELAY_MEASURE_UA: ${{ inputs.measure_ua && '1' || '' }}
+          #
+          # ⛔ Ζ5 (29/11/2026): 100 → 200. Οι 28 εκδότες που αρνούνται τον runner
+          # έγιναν κύριοι στόχοι Google News (απόφαση ΧΕΙΡΙΣΤΗ «Μόνο από Google
+          # News»), δηλαδή ≈2.100 νέα άρθρα την ημέρα μπαίνουν στο ίδιο ταβάνι με
+          # τα ≈860 των 22 παλιών, ≈100 ανά run. Ως τώρα τα ίδια άρθρα αναλύονταν
+          # από την εφεδρική, με δικό της ταβάνι 30 ανά στόχο και ΧΩΡΙΣ μνήμη (κάθε
+          # run ξανά όλα): έως ≈900 αναλύσεις ανά run. Με τη μνήμη αναλύονται μόνο
+          # τα νέα, άρα 200 (≤400 αιτήματα) είναι λιγότερα αιτήματα προς το Google
+          # από πριν, με περιθώριο για τις αιχμές.
+          GN_PRIMARY_RESOLVE_CAP: "200"
+          RELAY_MEASURE_GN: ${{ inputs.measure_gn && '1' || '' }}
         run: node relay.mjs
-      # Ζ5: το αποτέλεσμα της μέτρησης, μόνο όταν γράφτηκε (run με measure_ua).
-      - name: Upload the UA measurement
-        if: always() && hashFiles('ua-measure.json') != ''
+      # Ζ5: το αποτέλεσμα της σύγκρισης, μόνο όταν γράφτηκε (run με measure_gn).
+      - name: Upload the Google News comparison
+        if: always() && hashFiles('gn-measure.json') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: ua-measure-${{ github.run_id }}
-          path: ua-measure.json
+          name: gn-measure-${{ github.run_id }}
+          path: gn-measure.json
           retention-days: 30
       # Γράφεται ΚΑΙ όταν το run κοκκινίσει: η μνήμη λέει με ποια διεύθυνση έφυγε
       # κάθε άρθρο, και αυτό ισχύει είτε η αποστολή πέτυχε είτε όχι.

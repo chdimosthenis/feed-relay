@@ -2,14 +2,16 @@
   {
     "source": "Ανεξάρτητος",
     "kind": "rss",
-    "url": "https://www.anexartitos.gr/feed",
-    "referer": "https://www.anexartitos.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aanexartitos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.anexartitos.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aanexartitos.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Γεγονότα",
     "kind": "rss",
-    "url": "https://gegonota.news/feed/",
-    "referer": "https://gegonota.news"
+    "url": "https://news.google.com/rss/search?q=site%3Agegonota.news%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://gegonota.news",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Agegonota.news%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Ελευθερία Καλαμάτας",
@@ -26,8 +28,9 @@
   {
     "source": "Καλάβρυτα Press",
     "kind": "rss",
-    "url": "https://www.kalavrytapress.gr/feed/",
-    "referer": "https://kalavrytapress.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Akalavrytapress.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://kalavrytapress.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Akalavrytapress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "ΛΑΚΩΝΙΚΟΣ ΤΥΠΟΣ",
@@ -38,8 +41,9 @@
   {
     "source": "Πρωινός Λόγος",
     "kind": "rss",
-    "url": "https://www.prlogos.gr/feed/",
-    "referer": "https://prlogos.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aprlogos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://prlogos.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aprlogos.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "ΤΑΧΥΔΡΟΜΟΣ ΑΡΤΑΣ",
@@ -50,20 +54,23 @@
   {
     "source": "ΤΥΠΟΣ ΧΑΛΚΙΔΙΚΗΣ",
     "kind": "rss",
-    "url": "https://typoshalkidikis.gr/feed/",
-    "referer": "https://typoshalkidikis.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Atyposhalkidikis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://typoshalkidikis.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Atyposhalkidikis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "AgrinioNews",
     "kind": "rss",
-    "url": "https://www.agrinionews.gr/feed/",
-    "referer": "https://www.agrinionews.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aagrinionews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.agrinionews.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aagrinionews.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "AgrinioPress",
     "kind": "rss",
-    "url": "https://www.agriniopress.gr/feed/",
-    "referer": "https://www.agriniopress.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aagriniopress.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.agriniopress.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aagriniopress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Agrotypos",
@@ -159,8 +166,9 @@
   {
     "source": "Defence Point",
     "kind": "rss",
-    "url": "https://www.defence-point.gr/feed",
-    "referer": "https://www.defence-point.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Adefence-point.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.defence-point.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Adefence-point.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Dikastiko Reportaz",
@@ -171,14 +179,16 @@
   {
     "source": "e-Thessalia",
     "kind": "rss",
-    "url": "https://e-thessalia.gr/feed/",
-    "referer": "https://www.e-thessalia.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Ae-thessalia.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.e-thessalia.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Ae-thessalia.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "economico.gr",
     "kind": "rss",
-    "url": "https://economico.gr/feed/",
-    "referer": "https://economico.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aeconomico.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://economico.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aeconomico.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Economy Today",
@@ -201,15 +211,17 @@
   },
   {
     "source": "Eleftheros Typos",
-    "kind": "sitemap",
-    "url": "https://www.eleftherostypos.gr/sitemap_news.xml",
-    "referer": "https://www.eleftherostypos.gr"
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aeleftherostypos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.eleftherostypos.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aeleftherostypos.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "ENA News Portal",
-    "kind": "sitemap",
-    "url": "https://www.enanews.gr/news-sitemap.xml",
-    "referer": "https://enanews.gr"
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aenanews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://enanews.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aenanews.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Energypress",
@@ -227,14 +239,16 @@
   {
     "source": "Flamis.gr",
     "kind": "rss",
-    "url": "https://flamis.gr/feed/",
-    "referer": "https://flamis.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://flamis.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "FPress",
     "kind": "rss",
-    "url": "https://www.fpress.gr/feed/",
-    "referer": "https://www.fpress.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Afpress.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.fpress.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Afpress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Gavros",
@@ -254,12 +268,6 @@
     "kind": "rss",
     "url": "https://www.geopolitics-news.gr/feed",
     "referer": "https://www.geopolitics-news.gr"
-  },
-  {
-    "source": "gov.cy",
-    "kind": "wpjson",
-    "url": "https://www.gov.cy/wp-json/wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date,date_gmt,title,link,excerpt,content,_embedded",
-    "referer": "https://www.gov.cy"
   },
   {
     "source": "Govastileto",
@@ -301,8 +309,9 @@
   {
     "source": "Imerisia",
     "kind": "rss",
-    "url": "https://www.imerisia.gr/rss.xml",
-    "referer": "https://www.imerisia.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aimerisia.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.imerisia.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aimerisia.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "In.gr",
@@ -376,8 +385,9 @@
   {
     "source": "kynigesia.gr",
     "kind": "rss",
-    "url": "https://www.kynigesia.gr/feed/",
-    "referer": "https://kynigesia.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Akynigesia.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://kynigesia.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Akynigesia.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Ladylike",
@@ -413,20 +423,23 @@
   {
     "source": "Logotypos.gr",
     "kind": "rss",
-    "url": "https://www.logotypos.gr/feed/",
-    "referer": "https://logotypos.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Alogotypos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://logotypos.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Alogotypos.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "MAG24",
     "kind": "rss",
-    "url": "https://www.mag24.gr/feed/",
-    "referer": "https://mag24.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Amag24.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://mag24.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Amag24.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Magnesia News",
-    "kind": "sitemap",
-    "url": "https://magnesianews.gr/sitemap.xml",
-    "referer": "https://magnesianews.gr"
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Amagnesianews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://magnesianews.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Amagnesianews.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Makeleio",
@@ -456,8 +469,9 @@
   {
     "source": "Metafores Press",
     "kind": "rss",
-    "url": "https://www.metaforespress.gr/feed/",
-    "referer": "https://www.metaforespress.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Ametaforespress.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.metaforespress.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Ametaforespress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Militaire",
@@ -468,8 +482,9 @@
   {
     "source": "MoneyTourism",
     "kind": "rss",
-    "url": "https://money-tourism.gr/feed/",
-    "referer": "https://money-tourism.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Amoney-tourism.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://money-tourism.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Amoney-tourism.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Naftika Chronika",
@@ -498,8 +513,9 @@
   {
     "source": "Newsbeast",
     "kind": "rss",
-    "url": "https://www.newsbeast.gr/feed/",
-    "referer": "https://www.newsbeast.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Anewsbeast.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.newsbeast.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Anewsbeast.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "NewsVolos",
@@ -528,8 +544,9 @@
   {
     "source": "OTA VOICE",
     "kind": "rss",
-    "url": "https://otavoice.gr/feed/",
-    "referer": "https://otavoice.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aotavoice.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://otavoice.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aotavoice.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Paideia News",
@@ -594,20 +611,23 @@
   {
     "source": "Radiomax.gr",
     "kind": "rss",
-    "url": "https://radiomax.gr/feed/",
-    "referer": "https://radiomax.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aradiomax.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://radiomax.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aradiomax.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Reader",
     "kind": "rss",
-    "url": "https://www.reader.gr/rss.xml",
-    "referer": "https://www.reader.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Areader.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.reader.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Areader.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Real Voice 99.5",
     "kind": "rss",
-    "url": "https://realvoice995.gr/feed/",
-    "referer": "https://realvoice995.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Arealvoice995.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://realvoice995.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Arealvoice995.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Reporter Cyprus",
@@ -619,8 +639,9 @@
   {
     "source": "Seleo",
     "kind": "rss",
-    "url": "https://seleo.gr/feed/",
-    "referer": "https://www.seleo.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Aseleo.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.seleo.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aseleo.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "SKAI",
@@ -633,6 +654,12 @@
     "kind": "rss",
     "url": "https://sofokleous10.gr/feed/",
     "referer": "https://www.sofokleous10.gr"
+  },
+  {
+    "source": "Sofokleousin",
+    "kind": "rss",
+    "url": "https://www.sofokleousin.gr/feed/",
+    "referer": "https://www.sofokleousin.gr"
   },
   {
     "source": "Sport24",
@@ -700,8 +727,9 @@
   {
     "source": "Thesstoday",
     "kind": "rss",
-    "url": "https://thesstoday.gr/feed/",
-    "referer": "https://thesstoday.gr"
+    "url": "https://news.google.com/rss/search?q=site%3Athesstoday.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://thesstoday.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Athesstoday.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Thestival",
@@ -770,11 +798,5 @@
     "kind": "rss",
     "url": "https://www.zougla.gr/feed/",
     "referer": "https://www.zougla.gr"
-  },
-  {
-    "source": "Sofokleousin",
-    "kind": "rss",
-    "url": "https://www.sofokleousin.gr/feed/",
-    "referer": "https://www.sofokleousin.gr"
   }
 ]

@@ -73,9 +73,9 @@ export function garturlFrom(txt) {
   return hit ? hit[0] : null;
 }
 
-export async function resolveGoogleNewsUrl(gurl, BROWSER_HEADERS) {
+export async function resolveGoogleNewsUrl(gurl, identityHeaders) {
   const page = await fetch(gurl, {
-    headers: { ...BROWSER_HEADERS, Accept: "text/html,*/*" },
+    headers: { ...identityHeaders, Accept: "text/html,*/*" },
     redirect: "follow",
     signal: AbortSignal.timeout(20_000),
   });
@@ -108,7 +108,7 @@ export async function resolveGoogleNewsUrl(gurl, BROWSER_HEADERS) {
   const rpc = await fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
     method: "POST",
     headers: {
-      ...BROWSER_HEADERS,
+      ...identityHeaders,
       "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
     },
     body: "f.req=" + encodeURIComponent(req),
@@ -183,7 +183,7 @@ export function aggregatorLinksNewestFirst(xml) {
  * ένα άρθρο που δεν ρωτήθηκε θα άλλαζε διεύθυνση και θα έμπαινε δεύτερη φορά. Η
  * άρνηση μόνο μετριέται και περνά στο `onRefused`, ώστε να σταματήσουν οι
  * αναλύσεις των κύριων στόχων (`link-memo.mjs`). */
-export async function resolveAggregatorLinks(xml, BROWSER_HEADERS, onRefused = () => {}) {
+export async function resolveAggregatorLinks(xml, identityHeaders, onRefused = () => {}) {
   const all = aggregatorLinksNewestFirst(xml);
   // ⛔ Η ΠΕΡΙΚΟΠΗ ΛΕΓΕΤΑΙ, ΔΕΝ ΣΙΩΠΑ. Μετρημένο: ένα ερώτημα συλλέκτη γυρίζει
   // ΕΚΑΤΟ στοιχεία, ενώ ο Worker κρατά τα πρώτα 25 (AGGREGATOR_ITEMS_PER_POST).
@@ -205,7 +205,7 @@ export async function resolveAggregatorLinks(xml, BROWSER_HEADERS, onRefused = (
         const g = queue.shift();
         if (!g) return;
         try {
-          const real = await resolveGoogleNewsUrl(g, BROWSER_HEADERS);
+          const real = await resolveGoogleNewsUrl(g, identityHeaders);
           if (real) map.set(g, real);
         } catch (e) {
           // κρατά την αρχική· μόνο η άρνηση μετριέται

@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       referer:
-        description: "Referer (also fixes the site the url must be on)"
+        description: "The publisher site the url must be on (checked only, never sent as a header; Ζ5)"
         required: true
         type: string
       kind:
