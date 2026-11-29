@@ -210,13 +210,6 @@
     "referer": "https://www.elculture.gr"
   },
   {
-    "source": "Eleftheros Typos",
-    "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Aeleftherostypos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://www.eleftherostypos.gr",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Aeleftherostypos.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
-  },
-  {
     "source": "ENA News Portal",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aenanews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
@@ -242,13 +235,6 @@
     "url": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://flamis.gr",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
-  },
-  {
-    "source": "FPress",
-    "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Afpress.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://www.fpress.gr",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Afpress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Gavros",
