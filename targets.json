@@ -48,12 +48,6 @@
     "referer": "https://taxydromosartas.gr"
   },
   {
-    "source": "Τι Νέα Λάρισα",
-    "kind": "rss",
-    "url": "https://tinealarissa.gr/feed/",
-    "referer": "https://tinealarissa.gr"
-  },
-  {
     "source": "ΤΥΠΟΣ ΧΑΛΚΙΔΙΚΗΣ",
     "kind": "rss",
     "url": "https://typoshalkidikis.gr/feed/",
@@ -149,12 +143,6 @@
     "kind": "rss",
     "url": "https://www.businessnews.gr/oles-oi-eidiseis?format=feed",
     "referer": "https://www.businessnews.gr"
-  },
-  {
-    "source": "Chaniotika Nea",
-    "kind": "rss",
-    "url": "https://www.haniotika-nea.gr/feed/",
-    "referer": "https://www.haniotika-nea.gr"
   },
   {
     "source": "Contra",
@@ -578,12 +566,6 @@
     "kind": "rss",
     "url": "https://popaganda.gr/feed/",
     "referer": "https://popaganda.gr"
-  },
-  {
-    "source": "PortNet",
-    "kind": "rss",
-    "url": "https://portnet.gr/feed/",
-    "referer": "https://www.portnet.gr"
   },
   {
     "source": "Pressaris",
