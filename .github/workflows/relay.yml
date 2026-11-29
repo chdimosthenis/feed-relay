@@ -3,7 +3,17 @@ name: relay
 on:
   schedule:
     - cron: "*/30 * * * *"
-  workflow_dispatch: {}
+  # Ζ5 (29/11/2026): `measure_ua=true` κάνει ΑΥΤΟ το run να στείλει, πριν από το
+  # κανονικό αίτημα κάθε στόχου, ΕΝΑ αίτημα με την έντιμη ταυτότητα, χωρίς
+  # επανάληψη (ua-measure.mjs). Η προεπιλογή false: τα προγραμματισμένα runs και
+  # το dispatch του fetcher ({ref:"main"}, χωρίς inputs) δεν αλλάζουν.
+  workflow_dispatch:
+    inputs:
+      measure_ua:
+        description: "Ζ5: μέτρηση ζεύγους έντιμη/Chrome, ένα αίτημα ανά στόχο"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: relay-${{ github.event_name }}
@@ -47,7 +57,16 @@ jobs:
           # προς το Google η καθεμία. "0" είναι η ήπια επαναφορά: κανένα νέο
           # αίτημα, και η μνήμη κρατά τη διεύθυνση όσων έφυγαν ήδη.
           GN_PRIMARY_RESOLVE_CAP: "100"
+          RELAY_MEASURE_UA: ${{ inputs.measure_ua && '1' || '' }}
         run: node relay.mjs
+      # Ζ5: το αποτέλεσμα της μέτρησης, μόνο όταν γράφτηκε (run με measure_ua).
+      - name: Upload the UA measurement
+        if: always() && hashFiles('ua-measure.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ua-measure-${{ github.run_id }}
+          path: ua-measure.json
+          retention-days: 30
       # Γράφεται ΚΑΙ όταν το run κοκκινίσει: η μνήμη λέει με ποια διεύθυνση έφυγε
       # κάθε άρθρο, και αυτό ισχύει είτε η αποστολή πέτυχε είτε όχι.
       - name: Save the Google News link memory

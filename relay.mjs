@@ -18,9 +18,10 @@
  * No dependencies; runs on the runner's Node 20+ (global fetch).
  * Secrets: FETCHER_URL + FETCHER_SECRET (repo Actions secrets).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { isHtmlWall } from "./html-wall.mjs";
 import { selectTargets } from "./fast-filter.mjs";
+import { measureEnabled, measuredPrimary, summarize } from "./ua-measure.mjs";
 
 const FETCHER_URL = process.env.FETCHER_URL;
 const FETCHER_SECRET = process.env.FETCHER_SECRET;
@@ -41,6 +42,11 @@ if (FAST && (UNKNOWN_ONLY.length > 0 || TARGETS.length === 0)) {
   console.error(`RELAY_ONLY names no known target: ${UNKNOWN_ONLY.join(", ") || "(empty)"}`);
   process.exit(1);
 }
+
+// Ζ5: μέτρηση ζεύγους έντιμη/Chrome, ΜΟΝΟ σε run με `measure_ua=true`, ποτέ στη
+// γρήγορη λωρίδα. Δες ua-measure.mjs.
+const MEASURING = measureEnabled(process.env, FAST);
+const uaMeasure = [];
 
 /** How many publishers are in flight at once. Small on purpose: the run has
  * half an hour of headroom, and a burst of seventy simultaneous requests is
@@ -102,7 +108,7 @@ const ACCEPT = {
   sitemap: "application/xml, text/xml;q=0.9, */*;q=0.8",
 };
 
-async function fetchPayload(t) {
+async function fetchPayload(t, observe) {
   const res = await fetch(t.url, {
     headers: {
       ...BROWSER_HEADERS,
@@ -112,6 +118,14 @@ async function fetchPayload(t) {
     redirect: "follow",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
+  // Ζ5: το ΠΡΩΤΟ status της διαδρομής, πριν από το retry (ua-measure.mjs).
+  if (observe && !t._retried)
+    observe({
+      status: res.status,
+      server: res.headers.get("server"),
+      cfRay: res.headers.get("cf-ray"),
+      cfMitigated: res.headers.get("cf-mitigated"),
+    });
   // A single 503 from an aggregator is usually a momentary rate-limit
   // rather than a wall; one cheap retry recovers most of them.
   //
@@ -236,11 +250,11 @@ async function knownLinks(links) {
  * where GOOGLE_NEWS_FULL_ANSWER must equal GN_FULL_ANSWER here. */
 const GN_FULL_ANSWER = 95;
 
-async function fetchPrimary(t) {
-  if (!t.wideUrl) return fetchPayload(t);
+async function fetchPrimary(t, observe) {
+  if (!t.wideUrl) return fetchPayload(t, observe);
   let wide;
   try {
-    wide = await fetchPayload({ ...t, url: t.wideUrl });
+    wide = await fetchPayload({ ...t, url: t.wideUrl }, observe);
   } catch {
     return fetchPayload(t);
   }
@@ -264,7 +278,12 @@ async function relayOne(t) {
   let refusalMessage = null;
   let resolvedNote = "";
   try {
-    payload = await fetchPrimary(t);
+    payload = await measuredPrimary({
+      target: t,
+      enabled: MEASURING,
+      chromeCall: (observe) => fetchPrimary(t, observe),
+      record: (entry) => uaMeasure.push(entry),
+    });
   } catch (e) {
     // Only a document-shaped source has a meaningful fallback; a wp-json or
     // homepage-scrape mapper cannot read an aggregator feed.
@@ -402,6 +421,24 @@ console.log(
 );
 if (fallbacks.length > 0) {
   console.log(`  aggregator-substituted: ${fallbacks.join(", ")}`);
+}
+
+if (MEASURING) {
+  for (const e of uaMeasure)
+    console.log(
+      `Ζ5 ${e.source}: έντιμη ${e.honest.status ?? e.honest.error}${e.honest.challenge ? " πρόκληση" : ""}${e.honest.wall ? " τείχος" : ""}` +
+        ` · chrome ${e.chrome.status ?? e.chrome.error}${e.chrome.challenge ? " πρόκληση" : ""}${e.chrome.wall ? " τείχος" : ""} → ${e.verdict}`,
+    );
+  const s = summarize(uaMeasure);
+  console.log(
+    `Ζ5 μέτρηση: ${uaMeasure.length} ζεύγη · έντιμη ok ${s["honest-ok"]} · αρνείται μόνο την έντιμη ${s["honest-refused"]} · ` +
+      `αρνείται και τις δύο ${s["both-refused"]} · αβέβαιες ${s.uncertain}`,
+  );
+  try {
+    writeFileSync("ua-measure.json", JSON.stringify({ at: new Date().toISOString(), summary: s, entries: uaMeasure }, null, 1));
+  } catch (e) {
+    console.error(`Ζ5: ua-measure.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.message}`);
+  }
 }
 
 // Η μνήμη γράφεται ΠΡΙΝ από το κόκκινο έξοδο: λέει με ποια διεύθυνση έφυγε κάθε
