@@ -35,13 +35,20 @@ const ALL_TARGETS = JSON.parse(
 // only those every ~14 minutes (see fast-filter.mjs). Such a run tells the
 // fetcher `fast: true` so its deliveries do not count as proof that the FULL
 // relay is alive.
-const { fast: FAST, targets: TARGETS, unknown: UNKNOWN_ONLY } = selectTargets(
-  ALL_TARGETS,
-  process.env.RELAY_ONLY,
-);
-if (FAST && (UNKNOWN_ONLY.length > 0 || TARGETS.length === 0)) {
+const {
+  fast: FAST, targets: TARGETS, unknown: UNKNOWN_ONLY, skippedGoogle: SKIPPED_GOOGLE,
+} = selectTargets(ALL_TARGETS, process.env.RELAY_ONLY);
+if (FAST && (UNKNOWN_ONLY.length > 0 || (TARGETS.length === 0 && SKIPPED_GOOGLE.length === 0))) {
   console.error(`RELAY_ONLY names no known target: ${UNKNOWN_ONLY.join(", ") || "(empty)"}`);
   process.exit(1);
+}
+// Ζ5: κύριοι στόχοι Google News δεν πάνε ποτέ από τη γρήγορη λωρίδα (fast-filter.mjs).
+if (SKIPPED_GOOGLE.length > 0) {
+  console.log(`fast: ${SKIPPED_GOOGLE.length} Google News primaries left to the full run: ${SKIPPED_GOOGLE.join(", ")}`);
+}
+if (FAST && TARGETS.length === 0) {
+  console.log("fast: nothing to relay outside Google News; done.");
+  process.exit(0);
 }
 
 // Ζ5: σύγκριση ροής εκδότη με Google News, ΜΟΝΟ σε run με `measure_gn=true`,

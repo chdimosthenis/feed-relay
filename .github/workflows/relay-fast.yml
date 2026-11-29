@@ -41,7 +41,8 @@ jobs:
           FETCHER_URL: ${{ secrets.FETCHER_URL }}
           FETCHER_SECRET: ${{ secrets.FETCHER_SECRET }}
           RELAY_ONLY: ${{ inputs.only }}
-          # No Google News link memory in this lane: it carries no GN primary
-          # targets. "0" = no new resolution requests.
+          # No Google News link memory in this lane, and "0" = no resolution
+          # requests. Google News primaries named in `only` are skipped by
+          # fast-filter.mjs and left to the full run (Ζ5, 29/11/2026).
           GN_PRIMARY_RESOLVE_CAP: "0"
         run: node relay.mjs
