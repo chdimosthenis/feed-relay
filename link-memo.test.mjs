@@ -385,7 +385,7 @@ test("ΑΡΝΗΣΗ: 429 και 503 πετούν σφάλμα με refused· 404 
   }
 });
 
-test("ΕΦΕΔΡΙΚΗ: η άρνηση μετριέται και περνά παρακάτω, χωρίς να σταματά ή να χάνει διεύθυνση", async () => {
+test("ΕΦΕΔΡΙΚΗ (Ε6): η άρνηση μετριέται, δεν σταματά τις αναλύσεις, και ό,τι δεν λύθηκε ΔΕΝ φεύγει με Google", async () => {
   const orig = globalThis.fetch;
   let fetches = 0;
   try {
@@ -396,7 +396,8 @@ test("ΕΦΕΔΡΙΚΗ: η άρνηση μετριέται και περνά π�
     let told = 0;
     const xml = feed(item("A", 0), item("B", 1));
     const r = await resolveAggregatorLinks(xml, {}, () => told++);
-    assert.equal(r.xml, xml);
+    assert.ok(!r.xml.includes("news.google.com/rss/articles/"));
+    assert.equal(r.held, 2);
     assert.equal(r.resolved, 0);
     assert.equal(r.refused, 2);
     assert.equal(told, 2);
@@ -405,4 +406,48 @@ test("ΕΦΕΔΡΙΚΗ: η άρνηση μετριέται και περνά π�
   } finally {
     globalThis.fetch = orig;
   }
+});
+
+// Ε6 (Ζ5, 29/11/2026, χάρτης 7149): η εφεδρική, όπως ο κύριος στόχος στο Ε1, δεν
+// στέλνει ποτέ στοιχείο με σύνδεσμο Google που δεν λύθηκε. Χωρίς μνήμη: το
+// επόμενο run το ξαναζητά, και ο Worker το παίρνει μία φορά με τον εκδότη.
+test("ΕΦΕΔΡΙΚΗ (Ε6): λυμένο → εκδότης, άλυτο → βγαίνει, εκτός Google → μένει, πέρα από την οροφή → βγαίνει", async () => {
+  const other = `<item><title>Άλλο</title><link>https://ekdotis.gr/x/</link></item>`;
+  const ids = Array.from({ length: 32 }, (_, i) => `I${String(i).padStart(2, "0")}`);
+  const xml = feed(...ids.map((id, i) => item(id, i)), other);
+  const fake = async (link) => {
+    const id = link.match(/articles\/([^?]+)/)[1];
+    if (id === "I01") return null;
+    if (id === "I02") throw new Error("δίκτυο");
+    return pub(id);
+  };
+  // ⛔ Κανένα αίτημα δικτύου από εδώ (2523): αν ο ψεύτικος αναλυτής αγνοηθεί, κόκκινο αμέσως.
+  const orig = globalThis.fetch;
+  let netCalls = 0;
+  globalThis.fetch = async () => {
+    netCalls++;
+    throw new Error("δίκτυο απαγορεύεται στα τεστ");
+  };
+  let r;
+  try {
+    r = await resolveAggregatorLinks(xml, {}, () => {}, fake);
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(netCalls, 0);
+  assert.equal(r.total, 30);
+  assert.equal(r.dropped, 2);
+  assert.equal(r.resolved, 28);
+  assert.equal(r.held, 4);
+  assert.ok(!r.xml.includes("news.google.com/rss/articles/"));
+  assert.ok(r.xml.includes(`<link>${pub("I00")}</link>`));
+  assert.ok(r.xml.includes(`href="${pub("I00")}"`));
+  assert.ok(!r.xml.includes("<guid isPermaLink=\"false\">I01</guid>"));
+  assert.ok(!r.xml.includes("<guid isPermaLink=\"false\">I30</guid>"));
+  assert.ok(r.xml.includes("https://ekdotis.gr/x/"));
+});
+
+test("relay.mjs (Ε6): σφάλμα στην ανάλυση της εφεδρικής κρατά πίσω τα στοιχεία Google", () => {
+  const s = readFileSync(new URL("./relay.mjs", import.meta.url), "utf8");
+  assert.match(s, /\} catch \{\s*payload = holdUnresolved\(payload, \{\}\)\.xml;\s*resolvedNote = ", ανάλυση ΑΠΕΤΥΧΕ/);
 });

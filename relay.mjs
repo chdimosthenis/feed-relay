@@ -323,9 +323,11 @@ async function relayOne(t) {
         resolvedNote =
           `, διευθύνσεις ${r.resolved}/${r.total}` +
           (r.dropped > 0 ? ` (+${r.dropped} πάνω από την οροφή, ΑΜΕΤΡΗΤΕΣ)` : "") +
-          (r.refused > 0 ? `, άρνηση Google ×${r.refused}` : "");
+          (r.refused > 0 ? `, άρνηση Google ×${r.refused}` : "") +
+          (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "");
       } catch {
-        resolvedNote = ", ανάλυση ΑΠΕΤΥΧΕ";
+        payload = holdUnresolved(payload, {}).xml;
+        resolvedNote = ", ανάλυση ΑΠΕΤΥΧΕ: τα στοιχεία Google σε αναμονή";
       }
     }
   }

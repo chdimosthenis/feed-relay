@@ -176,14 +176,28 @@ export function aggregatorLinksNewestFirst(xml) {
     .map((e) => e.u);
 }
 
-/** Αντικαθιστά όσες διευθύνσεις συλλέκτη λύνονται· κρατά αυτούσιες όσες όχι.
+/** Αντικαθιστά όσες διευθύνσεις συλλέκτη λύνονται.
  *
- * ⚠ Η ΕΦΕΔΡΙΚΗ ΔΕΝ ΣΤΑΜΑΤΑ ΣΤΗΝ ΑΡΝΗΣΗ, ΚΑΙ ΕΙΝΑΙ ΣΚΟΠΙΜΟ (3236 αφορά μόνο τους
- * κύριους στόχους). Εδώ τα ίδια άρθρα ξαναλύνονται σε κάθε run χωρίς μνήμη, άρα
- * ένα άρθρο που δεν ρωτήθηκε θα άλλαζε διεύθυνση και θα έμπαινε δεύτερη φορά. Η
- * άρνηση μόνο μετριέται και περνά στο `onRefused`, ώστε να σταματήσουν οι
- * αναλύσεις των κύριων στόχων (`link-memo.mjs`). */
-export async function resolveAggregatorLinks(xml, identityHeaders, onRefused = () => {}) {
+ * ⛔ Ε6 (Ζ5, 29/11/2026, χάρτης 7149): ΣΤΟΙΧΕΙΟ ΠΟΥ ΔΕΝ ΛΥΘΗΚΕ ΔΕΝ ΦΕΥΓΕΙ. Ως
+ * τότε έφευγε με τον σύνδεσμο του Google, και ο Worker το έβαζε (μετρημένο στο
+ * 24ωρο πριν από το Ζ5: 211 γραμμές Google στις 26 πηγές, 114 από αυτές διπλότυπα
+ * άρθρων που είχε ήδη με διεύθυνση εκδότη). Τώρα κάθε `<item>` του οποίου ο
+ * σύνδεσμος Google δεν λύθηκε (άρνηση, αποτυχία, πέρα από την οροφή) βγαίνει από
+ * το φορτίο. Χωρίς μνήμη: το επόμενο run το ξαναζητά, και ο Worker το παίρνει
+ * ΜΙΑ φορά, με τον εκδότη. Τα πέρα από την οροφή είναι παλαιότερα από τα 25 του
+ * Worker, αλλά βγαίνουν κι αυτά, αλλιώς θα ανέβαιναν στη θέση όσων βγήκαν.
+ * Στοιχεία χωρίς σύνδεσμο Google δεν αγγίζονται. Ο Worker ΔΕΝ μετρά άδειο φορτίο
+ * εφεδρικής ως αποτυχία (`relayFeedIsEmpty` απαιτεί !viaFallback).
+ *
+ * ⚠ Η ΕΦΕΔΡΙΚΗ ΔΕΝ ΣΤΑΜΑΤΑ ΣΤΗΝ ΑΡΝΗΣΗ (3236 αφορά μόνο τους κύριους στόχους).
+ * Η άρνηση μετριέται και περνά στο `onRefused`, ώστε να σταματήσουν οι αναλύσεις
+ * των κύριων στόχων (`link-memo.mjs`). `resolve` αντικαθίσταται μόνο στα τεστ. */
+export async function resolveAggregatorLinks(
+  xml,
+  identityHeaders,
+  onRefused = () => {},
+  resolve = (g) => resolveGoogleNewsUrl(g, identityHeaders),
+) {
   const all = aggregatorLinksNewestFirst(xml);
   // ⛔ Η ΠΕΡΙΚΟΠΗ ΛΕΓΕΤΑΙ, ΔΕΝ ΣΙΩΠΑ. Μετρημένο: ένα ερώτημα συλλέκτη γυρίζει
   // ΕΚΑΤΟ στοιχεία, ενώ ο Worker κρατά τα πρώτα 25 (AGGREGATOR_ITEMS_PER_POST).
@@ -195,7 +209,7 @@ export async function resolveAggregatorLinks(xml, identityHeaders, onRefused = (
   // `aggregatorLinksNewestFirst` από πάνω για το γιατί και για την οπισθοδρόμηση.
   const uniq = all.slice(0, RESOLVE_CAP);
   const dropped = all.length - uniq.length;
-  if (uniq.length === 0) return { xml, total: 0, resolved: 0, dropped: 0, refused: 0 };
+  if (uniq.length === 0) return { xml, total: 0, resolved: 0, dropped: 0, refused: 0, held: 0 };
   const map = new Map();
   const queue = [...uniq];
   let refused = 0;
@@ -205,7 +219,7 @@ export async function resolveAggregatorLinks(xml, identityHeaders, onRefused = (
         const g = queue.shift();
         if (!g) return;
         try {
-          const real = await resolveGoogleNewsUrl(g, identityHeaders);
+          const real = await resolve(g);
           if (real) map.set(g, real);
         } catch (e) {
           // κρατά την αρχική· μόνο η άρνηση μετριέται
@@ -217,10 +231,25 @@ export async function resolveAggregatorLinks(xml, identityHeaders, onRefused = (
       }
     }),
   );
-  let out = xml;
-  for (const [g, real] of map) out = out.split(g).join(escapeXml(real));
-  return { xml: out, total: uniq.length, resolved: map.size, dropped, refused };
+  let held = 0;
+  const out = xml.replace(ITEM_BLOCK, (block) => {
+    const links = block.match(GN_ARTICLE);
+    if (!links) return block;
+    const own = block.match(ITEM_LINK);
+    const key = own && GN_ARTICLE_ONE.test(own[1]) ? own[1] : links[0];
+    if (!map.has(key)) {
+      held++;
+      return "";
+    }
+    let b = block;
+    for (const g of new Set(links)) if (map.has(g)) b = b.split(g).join(escapeXml(map.get(g)));
+    return b;
+  });
+  return { xml: out, total: uniq.length, resolved: map.size, dropped, refused, held };
 }
+
+const ITEM_LINK = /<link>\s*([\s\S]*?)\s*<\/link>/i;
+const GN_ARTICLE_ONE = /^https?:\/\/news\.google\.com\/rss\/articles\//;
 
 function escapeXml(u) {
   return u.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
