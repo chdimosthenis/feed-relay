@@ -15,7 +15,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  KEEP_GOOGLE,
   MEMO_TTL_DAYS,
+  holdUnresolved,
   RESOLVE_WINDOW,
   isGoogleNewsPrimary,
   loadMemo,
@@ -26,6 +28,7 @@ import {
   resolvePrimaryLinks,
   saveMemo,
 } from "./link-memo.mjs";
+import { readFileSync } from "node:fs";
 import {
   garturlFrom,
   resolveAggregatorLinks,
@@ -87,7 +90,8 @@ const run = (xml, memo, ctx, resolve, known = fakeD1(), source = "Εκδότης
   resolvePrimaryLinks({ source, xml, memo, ctx, today: TODAY, resolve, known, concurrency: 1 });
 
 /** Μνήμη όπου ο στόχος υπάρχει ήδη, χωρίς εγγραφές. */
-const warm = (source = "Εκδότης") => ({ v: 1, t: { [source]: {} } });
+const warm = (source = "Εκδότης") => ({ v: 2, t: { [source]: {} } });
+const hasItem = (xml, id) => xml.includes(`<guid isPermaLink="false">${id}</guid>`);
 
 test("ΤΟ ΠΕΡΙΣΤΑΤΙΚΟ ΤΟΥ TAXHEAVEN (12:14Z): λείπει από τη μνήμη, υπάρχει στη D1 → κρατά το Google, κανένα αίτημα", async () => {
   const memo = warm();
@@ -100,12 +104,12 @@ test("ΤΟ ΠΕΡΙΣΤΑΤΙΚΟ ΤΟΥ TAXHEAVEN (12:14Z): λείπει από
   assert.equal(r.stored, 1);
   assert.ok(r.xml.includes(`<link>${gn("PALIA")}</link>`));
   assert.ok(r.xml.includes(`<link>${pub("NEO")}</link>`));
-  assert.equal(memo.t["Εκδότης"][memoKey(gn("PALIA"))][0], 0);
+  assert.equal(memo.t["Εκδότης"][memoKey(gn("PALIA"))][0], KEEP_GOOGLE);
   assert.equal(ctx.stored, 1);
 });
 
 test("ΣΤΟΧΟΣ ΧΩΡΙΣ ΜΝΗΜΗ (πρώτο run ή χαμένη cache): ό,τι έχει η D1 μένει, ό,τι δεν έχει αναλύεται", async () => {
-  const memo = { v: 1, t: {} };
+  const memo = { v: 2, t: {} };
   const ctx = newRunContext(100);
   const r0 = fakeResolver();
   const xml = feed(item("A", 1), item("B", 2), item("C", 3));
@@ -118,7 +122,7 @@ test("ΣΤΟΧΟΣ ΧΩΡΙΣ ΜΝΗΜΗ (πρώτο run ή χαμένη cache):
   assert.equal(Object.keys(memo.t["Εκδότης"]).length, 3);
 });
 
-test("Η D1 ΔΕΝ ΑΠΑΝΤΑ: καμία ανάλυση, καμία εγγραφή στη μνήμη, το φορτίο αυτούσιο· το επόμενο run ξαναρωτά", async () => {
+test("Η D1 ΔΕΝ ΑΠΑΝΤΑ: καμία ανάλυση, καμία εγγραφή, τα νέα ΔΕΝ φεύγουν (Ε1)· το επόμενο run ξαναρωτά", async () => {
   const memo = warm();
   const ctx = newRunContext(100);
   const r0 = fakeResolver();
@@ -127,10 +131,11 @@ test("Η D1 ΔΕΝ ΑΠΑΝΤΑ: καμία ανάλυση, καμία εγγρ�
   const r = await run(xml, memo, ctx, r0, down);
   assert.equal(r.checkFailed, true);
   assert.equal(r0.calls.length, 0);
-  assert.equal(r.xml, xml);
+  assert.ok(!hasItem(r.xml, "N1") && !hasItem(r.xml, "N2"));
+  assert.equal(r.held, 2);
   assert.deepEqual(memo.t["Εκδότης"], {});
   assert.equal(ctx.checkFailed, 1);
-  // Στο μεταξύ ο Worker τα έβαλε με Google: το επόμενο run τα βρίσκει «γνωστά».
+  // Αν η D1 τα έχει ήδη (μπήκαν κάποτε με Google), το επόμενο run τα στέλνει όπως είναι.
   const up = fakeD1(["N1", "N2"]);
   const r2 = await run(xml, memo, newRunContext(100), r0, up);
   assert.equal(up.asked.length, 1);
@@ -168,7 +173,7 @@ test("ΑΜΕΤΑΒΛΗΤΟ: στο επόμενο run το ίδιο άρθρο �
   assert.equal(ctx2.refused, false);
 });
 
-test("ΣΤΑΣΗ ΣΤΟ 429: μετά την πρώτη άρνηση κανένα αίτημα, και ό,τι δεν αναλύθηκε κρατά το Google για πάντα", async () => {
+test("ΣΤΑΣΗ ΣΤΟ 429 (Ε1, χάρτης 7115): κανένα αίτημα μετά την άρνηση, ό,τι δεν αναλύθηκε ΔΕΝ φεύγει και ξαναζητιέται στο επόμενο run", async () => {
   const memo = warm();
   memo.t["Άλλος"] = {};
   const ctx = newRunContext(100);
@@ -180,18 +185,23 @@ test("ΣΤΑΣΗ ΣΤΟ 429: μετά την πρώτη άρνηση κανέν�
   assert.equal(r.refused, 1);
   assert.equal(r.notTried, 4);
   assert.equal(r.resolved, 0);
-  assert.equal(r.xml, xml);
+  for (const id of ["N1", "N2", "N3", "N4", "N5"]) assert.ok(!hasItem(r.xml, id), id);
+  assert.ok(!r.xml.includes("news.google.com/rss/articles/"));
+  assert.equal(r.held, 5);
+  assert.deepEqual(memo.t["Εκδότης"], {});
   assert.equal(ctx.keptRefused, 5);
   assert.equal(ctx.keptCap, 0);
   // Άλλος στόχος στο ΙΔΙΟ run: κανένα αίτημα.
   const other = fakeResolver();
   await run(feed(item("X", 0)), memo, ctx, other, fakeD1(), "Άλλος");
   assert.equal(other.calls.length, 0);
-  // Επόμενο run, το Google απαντά: τα πέντε ΔΕΝ ξαναρωτιούνται, κρατούν το Google.
+  // Επόμενο run, το Google απαντά: και τα πέντε ρωτιούνται και φεύγουν με τον εκδότη.
   const ok = fakeResolver();
   const r2 = await run(xml, memo, newRunContext(100), ok);
-  assert.equal(ok.calls.length, 0);
-  assert.equal(r2.xml, xml);
+  assert.equal(ok.calls.length, 5);
+  assert.equal(r2.held, 0);
+  for (const id of ["N1", "N2", "N3", "N4", "N5"]) assert.ok(r2.xml.includes(`<link>${pub(id)}</link>`), id);
+  assert.ok(!r2.xml.includes("news.google.com/rss/articles/"));
 });
 
 test("ΚΟΙΝΗ ΣΤΑΣΗ: αν η εφεδρική είδε ήδη άρνηση στο run, ο κύριος στόχος δεν ρωτά", async () => {
@@ -202,10 +212,11 @@ test("ΚΟΙΝΗ ΣΤΑΣΗ: αν η εφεδρική είδε ήδη άρνησ
   const r = await run(feed(item("N1", 0), item("N2", 1)), memo, ctx, r0);
   assert.equal(r0.calls.length, 0);
   assert.equal(r.notTried, 2);
-  assert.deepEqual(Object.values(memo.t["Εκδότης"]).map((e) => e[0]), [0, 0]);
+  assert.deepEqual(memo.t["Εκδότης"], {});
+  assert.equal(r.held, 2);
 });
 
-test("ΤΑΒΑΝΙ: με 2 αναλύσεις και 4 νέα, λύνονται τα 2 ΝΕΟΤΕΡΑ και τα άλλα κρατούν το Google", async () => {
+test("ΤΑΒΑΝΙ: με 2 αναλύσεις και 4 νέα, λύνονται τα 2 ΝΕΟΤΕΡΑ, τα άλλα περιμένουν το επόμενο run (Ε1)", async () => {
   const memo = warm();
   const ctx = newRunContext(2);
   const r0 = fakeResolver();
@@ -218,8 +229,12 @@ test("ΤΑΒΑΝΙ: με 2 αναλύσεις και 4 νέα, λύνονται 
   assert.equal(r.notTried, 2);
   const e = memo.t["Εκδότης"];
   assert.equal(e[memoKey(gn("N1"))][0], pub("N1"));
-  assert.equal(e[memoKey(gn("N3"))][0], 0);
-  assert.ok(r.xml.includes(`<link>${gn("N3")}</link>`));
+  assert.equal(e[memoKey(gn("N3"))], undefined);
+  assert.ok(!hasItem(r.xml, "N3") && !hasItem(r.xml, "N4"));
+  const r0b = fakeResolver();
+  const r2 = await run(xml, memo, newRunContext(2), r0b);
+  assert.deepEqual(r0b.calls, [gn("N3"), gn("N4")]);
+  assert.ok(r2.xml.includes(`<link>${pub("N3")}</link>`) && r2.xml.includes(`<link>${pub("N1")}</link>`));
 });
 
 test("ΠΑΡΑΘΥΡΟ: ελέγχονται και αναλύονται μόνο τα 25 νεότερα· τα παλαιότερα ούτε καταγράφονται", async () => {
@@ -236,7 +251,15 @@ test("ΠΑΡΑΘΥΡΟ: ελέγχονται και αναλύονται μόν�
   assert.equal(e[memoKey(gn("I25"))], undefined);
 });
 
-test("ΑΠΟΤΥΧΙΑ (όχι άρνηση): το άρθρο κρατά το Google και οι αναλύσεις συνεχίζουν", async () => {
+test("ΠΑΡΑΘΥΡΟ + Ε1: τα παλαιότερα του παραθύρου δεν φεύγουν με Google (θα ανέβαιναν στα 25 του Worker)", async () => {
+  const memo = warm();
+  const ids = Array.from({ length: 30 }, (_, i) => `I${String(i).padStart(2, "0")}`);
+  const r = await run(feed(...ids.map((id, i) => item(id, i))), memo, newRunContext(100), fakeResolver(), fakeD1());
+  assert.ok(!r.xml.includes("news.google.com/rss/articles/"));
+  assert.ok(hasItem(r.xml, "I24") && !hasItem(r.xml, "I25"));
+});
+
+test("ΑΠΟΤΥΧΙΑ (όχι άρνηση): το άρθρο δεν φεύγει, δεν γράφεται, και οι αναλύσεις συνεχίζουν", async () => {
   const memo = warm();
   const ctx = newRunContext(100);
   const r0 = fakeResolver((id, n) => (n === 1 ? "null" : n === 2 ? "throw" : "ok"));
@@ -246,6 +269,8 @@ test("ΑΠΟΤΥΧΙΑ (όχι άρνηση): το άρθρο κρατά το Go
   assert.equal(r.resolved, 1);
   assert.equal(ctx.refused, false);
   assert.equal(ctx.failures, 2);
+  assert.ok(!hasItem(r.xml, "N1") && !hasItem(r.xml, "N2") && hasItem(r.xml, "N3"));
+  assert.equal(Object.keys(memo.t["Εκδότης"]).length, 1);
 });
 
 test("ΣΕΙΡΑ: όπως ο Worker, νεότερα πρώτα, ισοπαλία με τη σειρά του εγγράφου, χωρίς ημερομηνία στο τέλος", () => {
@@ -257,10 +282,10 @@ test("ΜΝΗΜΗ: γράφεται και διαβάζεται· ό,τι δεν 
   const dir = mkdtempSync(join(tmpdir(), "gnmemo-"));
   const path = join(dir, "gn-links.json");
   const memo = {
-    v: 1,
+    v: 2,
     t: {
-      Εκδότης: { a: ["https://ekdotis.gr/a/", TODAY], b: [0, TODAY - MEMO_TTL_DAYS - 1] },
-      Άδειος: { c: [0, TODAY - 30] },
+      Εκδότης: { a: ["https://ekdotis.gr/a/", TODAY], b: [KEEP_GOOGLE, TODAY - MEMO_TTL_DAYS - 1] },
+      Άδειος: { c: [KEEP_GOOGLE, TODAY - 30] },
     },
   };
   assert.deepEqual(saveMemo(path, memo, TODAY), { kept: 1, pruned: 2 });
@@ -274,6 +299,47 @@ test("ΜΝΗΜΗ: γράφεται και διαβάζεται· ό,τι δεν 
   assert.equal(loadMemo(join(dir, "δεν-υπάρχει.json")).found, false);
   writeFileSync(join(dir, "χαλασμένο.json"), "{");
   assert.equal(loadMemo(join(dir, "χαλασμένο.json")).found, false);
+});
+
+test("ΤΟ ΠΕΡΙΣΤΑΤΙΚΟ ΤΗΣ 29/11 13:01Z (Ε1): η μνήμη v1 χάνει κάθε «κρατά Google» (0) και κρατά τις διευθύνσεις", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gnmemo-"));
+  const path = join(dir, "gn-links.json");
+  const k1 = memoKey(gn("R1"));
+  const k2 = memoKey(gn("OK"));
+  writeFileSync(path, JSON.stringify({ v: 1, t: { Εκδότης: { [k1]: [0, TODAY], [k2]: [pub("OK"), TODAY] } } }));
+  const { memo, found, purged } = loadMemo(path);
+  assert.equal(found, true);
+  assert.equal(memo.v, 2);
+  assert.equal(purged, 1);
+  assert.deepEqual(Object.keys(memo.t["Εκδότης"]), [k2]);
+  // Το R1 δεν το έχει η D1 (ποτέ δεν μπήκε): αναλύεται, φεύγει με τον εκδότη.
+  const r0 = fakeResolver();
+  const r = await run(feed(item("R1", 0), item("OK", 1)), memo, newRunContext(10), r0, fakeD1());
+  assert.deepEqual(r0.calls, [gn("R1")]);
+  assert.ok(r.xml.includes(`<link>${pub("R1")}</link>`) && r.xml.includes(`<link>${pub("OK")}</link>`));
+  // Αν η D1 το έχει με Google (μπήκε στις 13:01Z), κρατά το Google: ο Worker το αναγνωρίζει από το url.
+  const { memo: m2 } = loadMemo(path);
+  const r1 = fakeResolver();
+  const rr = await run(feed(item("R1", 0)), m2, newRunContext(10), r1, fakeD1(["R1"]));
+  assert.equal(r1.calls.length, 0);
+  assert.ok(rr.xml.includes(`<link>${gn("R1")}</link>`));
+  assert.equal(m2.t["Εκδότης"][k1][0], KEEP_GOOGLE);
+});
+
+test("holdUnresolved: κάθε στοιχείο Google χωρίς απόφαση βγαίνει, τα άλλα μένουν (και στο σφάλμα του relay.mjs)", () => {
+  const other = `<item><title>Άλλο</title><link>https://ekdotis.gr/x/</link></item>`;
+  const xml = feed(item("A", 0), other, item("B", 1));
+  const { xml: out, held } = holdUnresolved(xml, {});
+  assert.equal(held, 2);
+  assert.ok(out.includes("https://ekdotis.gr/x/"));
+  assert.ok(!out.includes("news.google.com/rss/articles/"));
+});
+
+test("relay.mjs (Ε1): σφάλμα στην ανάλυση κρατά πίσω τα στοιχεία Google, το log λέει «σε αναμονή»", () => {
+  const s = readFileSync(new URL("./relay.mjs", import.meta.url), "utf8");
+  assert.match(s, /catch \(e\) \{\s*payload = holdUnresolved\(payload, \{\}\)\.xml;/);
+  assert.doesNotMatch(s, /μένουν Google/);
+  assert.match(s, /σε αναμονή/);
 });
 
 test("ΚΥΡΙΟΣ ΣΤΟΧΟΣ: όποιος ρωτά το Google News στο κύριο url του, κανείς άλλος", () => {

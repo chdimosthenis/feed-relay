@@ -81,6 +81,7 @@ import {
   isGoogleNewsPrimary,
   loadMemo,
   markRefused,
+  holdUnresolved,
   newRunContext,
   resolvePrimaryLinks,
   saveMemo,
@@ -104,7 +105,7 @@ const GN_PRIMARY_RESOLVE_CAP =
 const GN_LINKS_FILE = process.env.GN_LINKS_FILE ?? "gn-links.json";
 
 const today = dayOf(Date.now());
-const { memo, found: memoFound } = loadMemo(GN_LINKS_FILE);
+const { memo, found: memoFound, purged: memoPurged } = loadMemo(GN_LINKS_FILE);
 const memoLoaded = Object.values(memo.t).reduce((s, e) => s + Object.keys(e).length, 0);
 const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
 
@@ -350,14 +351,16 @@ async function relayOne(t) {
         r.notTried > 0 ? `${r.notTried} ${gn.refused ? "μετά τη στάση" : "πάνω από το ταβάνι"}` : "",
       ].filter(Boolean);
       resolvedNote = r.checkFailed
-        ? ", έλεγχος D1 ΑΠΕΤΥΧΕ: καμία ανάλυση, όλα όπως ήρθαν"
+        ? `, έλεγχος D1 ΑΠΕΤΥΧΕ: καμία ανάλυση, σε αναμονή ${r.held}`
         : `, διευθύνσεις ${r.resolved}/${r.fresh} νέες` +
-          (why.length ? ` (μένουν Google: ${why.join(", ")})` : "") +
+          (why.length ? ` (σε αναμονή: ${why.join(", ")})` : "") +
+          (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "") +
           (r.stored > 0 ? `, ${r.stored} ήδη στη D1` : "") +
           (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
           (r.cold ? ", πρώτη φορά στη μνήμη" : "");
     } catch (e) {
-      resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${e.message})`;
+      payload = holdUnresolved(payload, {}).xml;
+      resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${e.message}): τα στοιχεία Google σε αναμονή`;
     }
   }
   const post = await fetch(`${FETCHER_URL}/ingest-external`, {
@@ -452,7 +455,9 @@ try {
 }
 console.log(
   `Google News κύριοι στόχοι: νέες ${gn.fresh} · αναλύθηκαν ${gn.resolved} · ` +
-    `μένουν Google ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
+    `σε αναμονή ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
+    `στοιχεία Google πίσω ${gn.held} · ` +
+    (memoPurged > 0 ? `σβήστηκαν ${memoPurged} «κρατά Google» της μνήμης v1 · ` : "") +
     `ήδη στη D1 ${gn.stored}` +
     (gn.checkFailed > 0 ? ` · έλεγχος D1 ΑΠΕΤΥΧΕ σε ${gn.checkFailed} στόχους` : "") +
     ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα) · ` +

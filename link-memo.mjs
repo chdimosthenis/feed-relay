@@ -31,10 +31,29 @@
 // είχαν μπει με διεύθυνση εκδότη ξαναφεύγουν με του Google. (2) Νέος σύνδεσμος
 // Google για ΑΝΑΝΕΩΜΕΝΟ άρθρο: μπαίνει δεύτερη φορά, όπως έμπαινε και πριν με
 // δύο συνδέσμους Google. (3) Ένα `git revert` αυτού του αρχείου: όσα έφυγαν με
-// διεύθυνση εκδότη ξαναφεύγουν με του Google, ως 25 ανά πηγή. Γι' αυτό η ήπια
-// επαναφορά είναι `GN_PRIMARY_RESOLVE_CAP: "0"` στο relay.yml.
+// διεύθυνση εκδότη ξαναφεύγουν με του Google, ως 25 ανά πηγή.
+//
+// ⛔⛔ Ε1 (Ζ5, 29/11/2026, χάρτης 7115): Ο,ΤΙ ΔΕΝ ΑΝΑΛΥΘΗΚΕ ΔΕΝ ΦΕΥΓΕΙ. Ως τότε
+// άρθρο που δεν αναλύθηκε (άρνηση 429/503, ταβάνι, αποτυχία, D1 χωρίς απάντηση)
+// έφευγε με τον σύνδεσμο του Google και γραφόταν στη μνήμη ως `0`, «κρατά Google
+// για πάντα». Μετρημένο 29/11: στις 13:01Z οι 26 πηγές του Ζ5 μπήκαν πρώτη φορά,
+// η Google αρνήθηκε στην 4η κλήση, 529 έμειναν Google, και ο Worker τα έβαζε
+// σιγά σιγά ως ΔΙΠΛΟΤΥΠΑ άρθρων που είχε ήδη με διεύθυνση εκδότη (191 σε 2,4
+// ώρες, ≈35 ανά run). Τώρα: (α) ό,τι δεν αναλύθηκε βγαίνει από το φορτίο και ΔΕΝ
+// γράφεται, οπότε το επόμενο run το ξαναρωτά· (β) η μνήμη κρατά μόνο διευθύνσεις
+// εκδότη και το `KEEP_GOOGLE` = «η D1 το έχει ήδη με Google» (τότε ο Worker το
+// αναγνωρίζει από το url, και ΜΟΝΟ τότε φεύγει σύνδεσμος Google)· (γ) μνήμη v1
+// χάνει στη φόρτωση κάθε `0`, και τα αμφίβολα τα ξανακρίνει η D1. Στοιχεία πέρα
+// από το παράθυρο βγαίνουν κι αυτά: αλλιώς θα ανέβαιναν στα 25 του Worker με Google.
+// Τίμημα: στα runs με άρνηση (≈1 στα 3) τα νέα των κύριων στόχων περιμένουν ένα run.
+// ⚠ `GN_PRIMARY_RESOLVE_CAP: "0"` ΔΕΝ είναι πια ήπια επαναφορά: κρατά πίσω ΚΑΘΕ νέο
+// άρθρο των κύριων στόχων. Επαναφορά = `git revert` του Ε1 (ο παλιός κώδικας δεν
+// διαβάζει τη v2 και ξεκινά «πρώτη φορά», όπου αποφασίζει η D1).
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+
+/** Σήμα στη μνήμη: η D1 έχει ήδη το άρθρο με τον σύνδεσμο του Google. */
+export const KEEP_GOOGLE = "G";
 
 /** Πόσα νεότερα του φορτίου κρατά ο Worker (`AGGREGATOR_ITEMS_PER_POST`). Μόνο
  * αυτά ελέγχονται και αναλύονται· ό,τι πέφτει πιο κάτω δεν μπαίνει στη βάση, και
@@ -57,15 +76,28 @@ export const dayOf = (ms) => Math.floor(ms / 86_400_000);
 export const isGoogleNewsPrimary = (t) =>
   /^https:\/\/news\.google\.com\//.test(t.url ?? "");
 
-/** `found: false` σημαίνει πρώτο run ή χαμένη μνήμη· την απόφαση την παίρνει η D1. */
+/** `found: false` σημαίνει πρώτο run ή χαμένη μνήμη· την απόφαση την παίρνει η D1.
+ * Μνήμη v1 (πριν από το Ε1): κάθε `0` σβήνεται (`purged`), οι διευθύνσεις μένουν. */
 export function loadMemo(path) {
   try {
     const m = JSON.parse(readFileSync(path, "utf8"));
-    if (m && m.v === 1 && m.t && typeof m.t === "object") return { memo: m, found: true };
+    if (m && (m.v === 1 || m.v === 2) && m.t && typeof m.t === "object") {
+      let purged = 0;
+      for (const entries of Object.values(m.t)) {
+        for (const [k, e] of Object.entries(entries)) {
+          if (!Array.isArray(e) || typeof e[0] !== "string" || !e[0]) {
+            delete entries[k];
+            purged++;
+          }
+        }
+      }
+      m.v = 2;
+      return { memo: m, found: true, purged };
+    }
   } catch {
     // λείπει ή είναι χαλασμένη: ίδια μεταχείριση με την πρώτη φορά
   }
-  return { memo: { v: 1, t: {} }, found: false };
+  return { memo: { v: 2, t: {} }, found: false, purged: 0 };
 }
 
 /** Σβήνει ό,τι δεν φάνηκε για `MEMO_TTL_DAYS`· κρατά το κλειδί του στόχου. */
@@ -111,6 +143,7 @@ export function newRunContext(budget) {
     resolved: 0,
     keptCap: 0,
     keptRefused: 0,
+    held: 0,
     failures: 0,
     checkFailed: 0,
   };
@@ -131,7 +164,7 @@ export function markRefused(ctx) {
  * `known(links)` γυρίζει το σύνολο όσων συνδέσμων η D1 έχει ήδη· πετά σφάλμα αν
  * δεν απαντήσει. `resolve(link)` γυρίζει τη διεύθυνση ή null· πετά σφάλμα με
  * `refused: true` όταν το Google αρνείται (429/503). Τότε σταματά ΚΑΘΕ ανάλυση
- * του run, και ό,τι δεν αναλύθηκε φεύγει με τον σύνδεσμο του Google, για πάντα.
+ * του run, και ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ για το επόμενο run (Ε1).
  */
 export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resolve, known, concurrency = 4 }) {
   const cold = !Object.hasOwn(memo.t, source);
@@ -145,11 +178,12 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
     const key = memoKey(it.link);
     seen.set(it.link, key);
     const e = entries[key];
-    if (e) {
+    if (e && typeof e[0] === "string" && e[0]) {
       e[1] = today;
-      if (e[0] && pos < RESOLVE_WINDOW) reused++;
+      if (e[0] !== KEEP_GOOGLE && pos < RESOLVE_WINDOW) reused++;
       return;
     }
+    if (e) delete entries[key];
     if (pos < RESOLVE_WINDOW) fresh.push({ link: it.link, key });
   });
 
@@ -192,13 +226,15 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
   );
 
   // Χωρίς απάντηση της D1 δεν καταγράφεται τίποτα: το επόμενο run ξαναρωτά.
-  if (!checkFailed) for (const f of fresh) entries[f.key] = [got.get(f.link) ?? 0, today];
-
-  let out = xml;
-  for (const [link, key] of seen) {
-    const url = entries[key]?.[0];
-    if (url) out = out.split(link).join(escapeXml(url));
+  // Ε1: γράφεται ΜΟΝΟ ό,τι αποφασίστηκε (διεύθυνση εκδότη ή «η D1 το έχει»).
+  if (!checkFailed) {
+    for (const f of fresh) {
+      if (stored.has(f.link)) entries[f.key] = [KEEP_GOOGLE, today];
+      else if (got.has(f.link)) entries[f.key] = [got.get(f.link), today];
+    }
   }
+
+  const { xml: out, held } = holdUnresolved(xml, entries);
 
   // Ό,τι έμεινε στην ουρά δεν ρωτήθηκε ποτέ: λόγω στάσης ή λόγω ταβανιού.
   const notTried = queue.length;
@@ -211,8 +247,10 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
   if (ctx.refused) ctx.keptRefused += notTried;
   else ctx.keptCap += notTried;
   if (checkFailed) ctx.checkFailed++;
+  ctx.held += held;
   return {
     xml: out,
+    held,
     cold,
     checkFailed,
     fresh: attempted,
@@ -223,6 +261,27 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
     notTried,
     reused,
   };
+}
+
+/**
+ * Ε1: ανά στοιχείο με σύνδεσμο Google, μόνο τρία αποτελέσματα: διεύθυνση
+ * εκδότη στη θέση του (και στο <link> και στην περιγραφή), ο σύνδεσμος Google
+ * όπως είναι όταν η D1 τον έχει ήδη (`KEEP_GOOGLE`), αλλιώς το στοιχείο ΒΓΑΙΝΕΙ.
+ * Τα στοιχεία χωρίς σύνδεσμο Google δεν αγγίζονται. Με `{}` βγάζει κάθε στοιχείο
+ * Google: αυτό κάνει το relay.mjs όταν η ανάλυση σπάσει.
+ */
+export function holdUnresolved(xml, entries) {
+  let held = 0;
+  const out = xml.replace(ITEM_BLOCK, (block) => {
+    const l = block.match(LINK);
+    if (!l || !GN_LINK.test(l[1])) return block;
+    const u = entries[memoKey(l[1])]?.[0];
+    if (u === KEEP_GOOGLE) return block;
+    if (typeof u === "string" && u) return block.split(l[1]).join(escapeXml(u));
+    held++;
+    return "";
+  });
+  return { xml: out, held };
 }
 
 function escapeXml(u) {
