@@ -423,6 +423,7 @@ async function relayPrimaries(primaries, log) {
         (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "") +
         (r.stored > 0 ? `, ${r.stored} ήδη στη D1` : "") +
         (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
+        (r.recheckGone > 0 ? `, ${r.recheckGone} «G» χάθηκαν από τη D1 (2Α)` : "") +
         (r.cold ? ", πρώτη φορά στη μνήμη" : "");
   }
   await runPool(live, CONCURRENCY, async (p) => {
@@ -526,6 +527,7 @@ console.log(
     `στοιχεία Google πίσω ${gn.held} · ` +
     (memoPurged > 0 ? `σβήστηκαν ${memoPurged} «κρατά Google» της μνήμης v1 · ` : "") +
     `ήδη στη D1 ${gn.stored}` +
+    ` · «G» ξαναρωτήθηκαν ${gn.recheck}, χάθηκαν από τη D1 ${gn.recheckGone}` +
     (gn.checkFailed > 0 ? ` · έλεγχος D1 ΑΠΕΤΥΧΕ σε ${gn.checkFailed} στόχους` : "") +
     ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, κυκλικά, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,
