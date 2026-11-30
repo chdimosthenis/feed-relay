@@ -142,6 +142,7 @@ export function newRunContext(budget) {
     stored: 0,
     resolved: 0,
     keptCap: 0,
+    keptShare: 0,
     keptRefused: 0,
     held: 0,
     failures: 0,
@@ -166,7 +167,9 @@ export function markRefused(ctx) {
  * `refused: true` όταν το Google αρνείται (429/503). Τότε σταματά ΚΑΘΕ ανάλυση
  * του run, και ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ για το επόμενο run (Ε1).
  */
-export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resolve, known, concurrency = 4 }) {
+export async function resolvePrimaryLinks({
+  source, xml, memo, ctx, today, resolve, known, concurrency = 4, share = Infinity,
+}) {
   const cold = !Object.hasOwn(memo.t, source);
   if (cold) memo.t[source] = {};
   const entries = memo.t[source];
@@ -203,14 +206,18 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
   const attempted = queue.length;
   let failures = 0;
   let refusedHere = 0;
+  // ⛔ ΜΕΡΙΔΙΟ ΑΝΑ ΠΗΓΗ (χάρτης 7290): μια πηγή στην αρχή της λίστας με 25 νέα δεν
+  // τρώει το κοινό ταβάνι από όσες είναι στο τέλος. Δες fair-order.mjs.
+  let usedHere = 0;
   await Promise.all(
     Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
       for (;;) {
-        if (ctx.refused || ctx.budget <= 0) return;
+        if (ctx.refused || ctx.budget <= 0 || usedHere >= share) return;
         const f = queue.shift();
         if (!f) return;
         ctx.budget--;
         ctx.calls++;
+        usedHere++;
         try {
           const real = await resolve(f.link);
           if (real) got.set(f.link, real);
@@ -244,7 +251,10 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
   ctx.resolved += got.size;
   ctx.failures += failures;
   ctx.keptRefused += refusedHere;
+  // Γιατί δεν ρωτήθηκε: στάση, κοινό ταβάνι ή εξαντλημένο μερίδιο της πηγής.
+  const shareCut = !ctx.refused && ctx.budget > 0 && notTried > 0;
   if (ctx.refused) ctx.keptRefused += notTried;
+  else if (shareCut) ctx.keptShare += notTried;
   else ctx.keptCap += notTried;
   if (checkFailed) ctx.checkFailed++;
   ctx.held += held;
@@ -259,6 +269,7 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
     failures,
     refused: refusedHere,
     notTried,
+    shareCut,
     reused,
   };
 }

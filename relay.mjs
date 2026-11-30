@@ -86,6 +86,7 @@ import {
   resolvePrimaryLinks,
   saveMemo,
 } from "./link-memo.mjs";
+import { fairOrder, shareFrom } from "./fair-order.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -108,6 +109,11 @@ const today = dayOf(Date.now());
 const { memo, found: memoFound, purged: memoPurged } = loadMemo(GN_LINKS_FILE);
 const memoLoaded = Object.values(memo.t).reduce((s, e) => s + Object.keys(e).length, 0);
 const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
+// Χάρτης 7290: μερίδιο ανά πηγή και περιστροφή της σειράς των κύριων στόχων
+// (fair-order.mjs). `GN_ROTATE=0` κλείνει την περιστροφή.
+const GN_PRIMARY_SHARE = shareFrom(process.env.GN_PRIMARY_SHARE);
+const RUN_NUMBER =
+  process.env.GN_ROTATE === "0" ? 0 : Number(process.env.GITHUB_RUN_NUMBER ?? 0);
 
 async function fetchPayload(t) {
   const res = await fetch(t.url, {
@@ -345,12 +351,15 @@ async function relayOne(t) {
         resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
         known: knownLinks,
         concurrency: RESOLVE_CONCURRENCY,
+        share: GN_PRIMARY_SHARE,
       });
       payload = r.xml;
       const why = [
         r.failures > 0 ? `${r.failures} αποτυχία` : "",
         r.refused > 0 ? `${r.refused} άρνηση` : "",
-        r.notTried > 0 ? `${r.notTried} ${gn.refused ? "μετά τη στάση" : "πάνω από το ταβάνι"}` : "",
+        r.notTried > 0
+          ? `${r.notTried} ${gn.refused ? "μετά τη στάση" : r.shareCut ? "πάνω από το μερίδιο" : "πάνω από το ταβάνι"}`
+          : "",
       ].filter(Boolean);
       resolvedNote = r.checkFailed
         ? `, έλεγχος D1 ΑΠΕΤΥΧΕ: καμία ανάλυση, σε αναμονή ${r.held}`
@@ -395,7 +404,7 @@ let failures = 0;
 // substituted by the aggregator is not a healthy run, and until this line
 // existed the summary reported it as one.
 const fallbacks = [];
-const queue = [...TARGETS];
+const queue = fairOrder(TARGETS, RUN_NUMBER);
 
 async function worker() {
   for (;;) {
@@ -457,12 +466,12 @@ try {
 }
 console.log(
   `Google News κύριοι στόχοι: νέες ${gn.fresh} · αναλύθηκαν ${gn.resolved} · ` +
-    `σε αναμονή ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
+    `σε αναμονή ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, μερίδιο ${gn.keptShare}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
     `στοιχεία Google πίσω ${gn.held} · ` +
     (memoPurged > 0 ? `σβήστηκαν ${memoPurged} «κρατά Google» της μνήμης v1 · ` : "") +
     `ήδη στη D1 ${gn.stored}` +
     (gn.checkFailed > 0 ? ` · έλεγχος D1 ΑΠΕΤΥΧΕ σε ${gn.checkFailed} στόχους` : "") +
-    ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα) · ` +
+    ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, μερίδιο ${GN_PRIMARY_SHARE}/πηγή, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,
 );
 console.log(
