@@ -1,0 +1,42 @@
+name: gn-sites
+
+# Γραμμή 3 (30/11/2026, χάρτης 7224): «ο εκδότης δημοσιεύει ακόμη;» για πηγές
+# που μας αρνούνται, ΜΟΝΟ από το Google News. Δύο ερωτήματα ανά host
+# (`site:<host> when:1d` και `when:2d`), αιτήματα ΜΟΝΟ προς news.google.com,
+# ΚΑΝΕΝΑ προς εκδότη, μηδέν μυστικά, καμία D1. Δες gn-sites.mjs.
+#
+# Χρήση (μόνο με γραμμή του χάρτη):
+#   gh workflow run gn-sites.yml --repo chdimosthenis/feed-relay \
+#     -f hosts="primesport.gr,thraki.com.gr"
+
+on:
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: "Τομείς χωρισμένοι με κόμμα (ως 12)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gn-sites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests (reporting only)
+        run: node --test gn-sites.test.mjs
+        continue-on-error: true
+      - name: Ask Google News per host
+        env:
+          GN_SITES: ${{ inputs.hosts }}
+        run: node gn-sites.mjs
+      - name: Upload the result
+        if: always() && hashFiles('gn-sites.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: gn-sites-${{ github.run_id }}
+          path: gn-sites.json
+          retention-days: 30
