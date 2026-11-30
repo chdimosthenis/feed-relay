@@ -70,6 +70,10 @@ jobs:
           # τα νέα, άρα 200 (≤400 αιτήματα) είναι λιγότερα αιτήματα προς το Google
           # από πριν, με περιθώριο για τις αιχμές.
           GN_PRIMARY_RESOLVE_CAP: "200"
+          # Χάρτης 7405/7406: κύματα των κύριων (gn-waves.mjs), +≈60 s ανά run μέσα
+          # στο timeout των 12′ (run ≈40 s). Επαναφορά χωρίς revert: GN_WAVES "1".
+          GN_WAVES: "4"
+          GN_WAVE_PAUSE_MS: "20000"
           RELAY_MEASURE_GN: ${{ inputs.measure_gn && '1' || '' }}
         run: node relay.mjs
       # Ζ5: το αποτέλεσμα της σύγκρισης, μόνο όταν γράφτηκε (run με measure_gn).

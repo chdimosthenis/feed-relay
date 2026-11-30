@@ -89,6 +89,7 @@ import {
   saveMemo,
 } from "./link-memo.mjs";
 import { fairOrder, runPool } from "./fair-order.mjs";
+import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -480,7 +481,23 @@ async function worker() {
   }
 }
 
-await relayPrimaries(ORDERED.filter((t) => isGoogleNewsPrimary(t)), LOG);
+// Χάρτης 7405/7406: τα κύματα (gn-waves.mjs). `GN_WAVES=1` = η παλιά σειρά.
+const GN_WAVES = parseWaves(process.env.GN_WAVES);
+const GN_WAVE_PAUSE_MS = parsePause(process.env.GN_WAVE_PAUSE_MS);
+const waves = await runWaves({
+  targets: ORDERED.filter((t) => isGoogleNewsPrimary(t)),
+  waves: GN_WAVES,
+  ctx: gn,
+  pauseMs: GN_WAVE_PAUSE_MS,
+  runWave: (part) => relayPrimaries(part, LOG),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  log: (line) => console.log(`Google News ${line}`),
+});
+if (waves.skipped.length > 0)
+  console.log(
+    `Google News κύματα: ${waves.skipped.length} κύριοι στόχοι ΔΕΝ στάλθηκαν μετά τη στάση: ` +
+      waves.skipped.map((t) => t.source).join(", "),
+  );
 await Promise.all(
   Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker),
 );
