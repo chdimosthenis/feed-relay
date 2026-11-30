@@ -1,5 +1,12 @@
 [
   {
+    "source": "902",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3A902.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://902.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3A902.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "Ανεξάρτητος",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aanexartitos.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
@@ -18,6 +25,13 @@
     "kind": "sitemap",
     "url": "https://eleftheriaonline.gr/component/jmap/sitemap/gnews?format=gnews",
     "referer": "https://eleftheriaonline.gr"
+  },
+  {
+    "source": "ΕΜΠΡΟΣ",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aempros.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://empros.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aempros.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Εφημερίδα Κοζάνη",
@@ -344,6 +358,13 @@
     "wideUrl": "https://news.google.com/rss/search?q=site%3Akarfitsa.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
+    "source": "Karvasaras",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Akarvasaras.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://karvasaras.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Akarvasaras.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "Kathimerini Cyprus",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Akathimerini.com.cy%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
@@ -491,6 +512,13 @@
     "referer": "https://www.newmoney.gr"
   },
   {
+    "source": "News.gr",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Anews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.news.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Anews.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "News247",
     "kind": "wpjson",
     "url": "https://www.news247.gr/wp-json/wp/v2/posts?per_page=20&_embed=wp:featuredmedia&_fields=id,date,date_gmt,title,link,excerpt,content,_embedded",
@@ -575,6 +603,13 @@
     "kind": "rss",
     "url": "https://www.pressaris.gr/feed/",
     "referer": "https://pressaris.gr"
+  },
+  {
+    "source": "Primesport",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aprimesport.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://primesport.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aprimesport.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Proinos Logos",
@@ -730,6 +765,13 @@
     "referer": "https://thrakionline.gr"
   },
   {
+    "source": "Thraki.com.gr",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Athraki.com.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://thraki.com.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Athraki.com.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "To Vima",
     "kind": "rss",
     "url": "https://www.tovima.gr/feed/",
@@ -772,6 +814,13 @@
     "kind": "rss",
     "url": "https://www.xalkidikipolitiki.com/feed/",
     "referer": "https://xalkidikipolitiki.com"
+  },
+  {
+    "source": "Xanthi Times",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Axanthitimes.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.xanthitimes.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Axanthitimes.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "YouWeekly",
