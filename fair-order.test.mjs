@@ -1,7 +1,8 @@
 // Τρέχει χωρίς καμία εξάρτηση:  node --test
 //
-// Χάρτης 7290 (30/11/2026): δικαιοσύνη στη σειρά ανάλυσης των κύριων στόχων Google
-// News. Ίδιο ταβάνι, ίδια στάση, κανένα επιπλέον αίτημα. Δες fair-order.mjs.
+// Χάρτης 7290/7293 (30/11/2026): κυκλική ανάλυση των κύριων στόχων Google News,
+// χωρίς απώλεια χωρητικότητας. Ίδιο ταβάνι, ίδια στάση, κανένα επιπλέον αίτημα.
+// Δες fair-order.mjs και link-memo.mjs (`resolveFair`).
 //
 // ⛔ Κανόνας 7155: το δίκτυο είναι μπλοκαρισμένο σε ΟΛΟ το αρχείο (και στο κόκκινο
 // τρέξιμο), με μέτρηση κλήσεων που στο τέλος πρέπει να είναι 0. Ο αναλυτής και η
@@ -9,8 +10,14 @@
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { fairOrder, shareFrom, DEFAULT_SHARE, ROTATE_STRIDE } from "./fair-order.mjs";
-import { newRunContext, resolvePrimaryLinks } from "./link-memo.mjs";
+import { fairOrder, runPool, ROTATE_STRIDE } from "./fair-order.mjs";
+import {
+  newRunContext,
+  planPrimary,
+  resolveFair,
+  finalizePrimary,
+  resolvePrimaryLinks,
+} from "./link-memo.mjs";
 
 let netCalls = 0;
 const realFetch = globalThis.fetch;
@@ -35,39 +42,55 @@ const feed = (s, n) =>
   ).join("") +
   `</channel></rss>`;
 
-/** Ένα run του relay για τους κύριους στόχους, σειριακά όπως η χειρότερη περίπτωση. */
-async function simulateRun({ targets, runNumber, share, refuseAfter = Infinity, freshPer = 25 }) {
-  const ctx = newRunContext(CAP);
-  const memo = { v: 2, t: {} };
-  let calls = 0;
-  const resolve = async (link) => {
-    calls++;
-    if (calls > refuseAfter) {
+function fakeResolver(refuseAfter = Infinity) {
+  const fn = async (link) => {
+    fn.calls++;
+    if (fn.calls > refuseAfter) {
       const e = new Error("Google HTTP 429");
       e.refused = true;
       throw e;
     }
     return link.replace("news.google.com/rss/articles", "ekdotis.gr");
   };
-  const known = async () => new Set();
-  const served = new Map();
-  for (const t of fairOrder(targets, runNumber)) {
-    if (!/^https:\/\/news\.google\.com\//.test(t.url)) continue;
-    const r = await resolvePrimaryLinks({
-      source: t.source, xml: feed(t.source, freshPer), memo, ctx, today: TODAY,
-      resolve, known, concurrency: 1, share,
-    });
-    served.set(t.source, r.resolved);
-  }
-  return { ctx, served, calls };
+  fn.calls = 0;
+  return fn;
 }
+const noneKnown = async () => new Set();
 
 // 55 κύριοι (όσοι σήμερα), ανακατεμένοι με 75 στόχους εκδότη όπως στο targets.json.
 const PRIMARIES = Array.from({ length: 55 }, (_, i) => ({ source: `p${i}`, url: gnUrl(`p${i}`) }));
 const TARGETS = [];
 for (let i = 0; i < 130; i++) {
-  if (i % 130 < 55 * 2 && i % 2 === 0 && PRIMARIES[i / 2]) TARGETS.push(PRIMARIES[i / 2]);
+  if (i % 2 === 0 && i / 2 < 55) TARGETS.push(PRIMARIES[i / 2]);
   else TARGETS.push({ source: `e${i}`, url: `https://e${i}.gr/feed/` });
+}
+
+/** ΤΟ ΝΕΟ: όπως το relayPrimaries, σχέδιο ανά πηγή, μία κυκλική ανάλυση, κλείσιμο. */
+async function runNew({ runNumber, demand, refuseAfter }) {
+  const ctx = newRunContext(CAP);
+  const memo = { v: 2, t: {} };
+  const resolve = fakeResolver(refuseAfter);
+  const prim = fairOrder(TARGETS, runNumber).filter((t) => t.url.includes("news.google.com"));
+  const plans = [];
+  for (const t of prim) {
+    plans.push(await planPrimary({ source: t.source, xml: feed(t.source, demand(t.source)), memo, today: TODAY, known: noneKnown }));
+  }
+  await resolveFair(plans, ctx, resolve, 4);
+  const served = new Map(plans.map((p) => [p.source, finalizePrimary(p, ctx, TODAY).resolved]));
+  return { ctx, served, calls: resolve.calls };
+}
+
+/** ΤΟ ΠΑΛΙΟ: κάθε κύριος με τη σειρά, όλη του η ουρά από το κοινό ταβάνι. */
+async function runOld({ demand }) {
+  const ctx = newRunContext(CAP);
+  const memo = { v: 2, t: {} };
+  const resolve = fakeResolver();
+  const served = new Map();
+  for (const t of PRIMARIES) {
+    const r = await resolvePrimaryLinks({ source: t.source, xml: feed(t.source, demand(t.source)), memo, ctx, today: TODAY, resolve, known: noneKnown, concurrency: 1 });
+    served.set(t.source, r.resolved);
+  }
+  return { served };
 }
 
 test("fairOrder: οι μη κύριοι κρατούν τις θέσεις τους, οι κύριοι είναι μετάθεση του εαυτού τους", () => {
@@ -82,62 +105,72 @@ test("fairOrder: οι μη κύριοι κρατούν τις θέσεις το�
   }
 });
 
-test("fairOrder: ντετερμινιστικό, και run 0 ή μη αριθμός = η παλιά σειρά", () => {
+test("fairOrder: ντετερμινιστικό, run 0 ή μη αριθμός = η παλιά σειρά, βήμα 23", () => {
   assert.deepEqual(fairOrder(TARGETS, 0), TARGETS);
   assert.deepEqual(fairOrder(TARGETS, NaN), TARGETS);
   assert.deepEqual(fairOrder(TARGETS, 1234), fairOrder(TARGETS, 1234));
-  assert.notDeepEqual(fairOrder(TARGETS, 1), TARGETS);
-  // βήμα 23 πάνω σε 55: η πρώτη θέση του run 1 είναι ο κύριος 23
+  assert.equal(ROTATE_STRIDE, 23);
   assert.equal(fairOrder(TARGETS, 1).find((t) => t.url.includes("news.google.com")).source, "p23");
 });
 
-test("shareFrom: ακέραιος ≥1, αλλιώς προεπιλογή 8· βήμα 23 ≤ ⌊200/8⌋", () => {
-  assert.equal(shareFrom(undefined), DEFAULT_SHARE);
-  assert.equal(shareFrom("0"), DEFAULT_SHARE);
-  assert.equal(shareFrom("x"), DEFAULT_SHARE);
-  assert.equal(shareFrom("5"), 5);
-  assert.equal(DEFAULT_SHARE, 8);
-  assert.ok(ROTATE_STRIDE <= Math.floor(CAP / DEFAULT_SHARE));
+test("runPool: όλα, με τη σειρά, το πολύ n ταυτόχρονα", async () => {
+  let live = 0;
+  let peak = 0;
+  const out = await runPool([1, 2, 3, 4, 5, 6, 7], 3, async (x) => {
+    live++;
+    peak = Math.max(peak, live);
+    await new Promise((r) => setTimeout(r, 1));
+    live--;
+    return x * 10;
+  });
+  assert.deepEqual(out, [10, 20, 30, 40, 50, 60, 70]);
+  assert.ok(peak <= 3);
 });
 
-test("ΤΟ ΣΥΜΠΤΩΜΑ ΤΗΣ 30/11: ίδιο ταβάνι, κανένα αίτημα πάνω από 200, μερίδιο ≤8 ανά πηγή", async () => {
-  const { ctx, served, calls } = await simulateRun({ targets: TARGETS, runNumber: 0, share: DEFAULT_SHARE });
-  assert.ok(calls <= CAP);
-  assert.equal(ctx.calls, calls);
-  for (const v of served.values()) assert.ok(v <= DEFAULT_SHARE);
-  // ⌊200/8⌋ = 25 πηγές εξυπηρετούνται, όχι 8
-  assert.equal([...served.values()].filter((v) => v > 0).length, 25);
-  assert.ok(ctx.keptShare > 0, "η αιτία «μερίδιο» μετριέται χωριστά");
+test("ΧΩΡΙΣ ΑΠΩΛΕΙΑ: όταν η ζήτηση χωρά στο ταβάνι, αναλύονται ΟΛΑ (μία πηγή με 25 + 54 με 2 = 133)", async () => {
+  const demand = (s) => (s === "p0" ? 25 : 2);
+  const { served, calls, ctx } = await runNew({ runNumber: 7, demand });
+  assert.equal(served.get("p0"), 25, "η μεγάλη πηγή δεν κόβεται σε μερίδιο");
+  for (const [s, v] of served) if (s !== "p0") assert.equal(v, 2);
+  assert.equal(calls, 133);
+  assert.equal(ctx.keptCap, 0);
 });
 
-test("Η ΕΓΓΥΗΣΗ: σε οποιαδήποτε 3 διαδοχικά runs χωρίς στάση, και οι 55 παίρνουν ≥1 ανάλυση", async () => {
-  for (const start of [1, 2, 3, 10, 54, 55, 1000, 46387]) {
-    const got = new Set();
-    for (let r = start; r < start + 3; r++) {
-      const { served } = await simulateRun({ targets: TARGETS, runNumber: r, share: DEFAULT_SHARE });
-      for (const [s, v] of served) if (v > 0) got.add(s);
-    }
-    assert.equal(got.size, 55, `runs ${start}..${start + 2}: ${55 - got.size} χωρίς ανάλυση`);
-  }
+test("ΧΩΡΙΣ ΑΠΩΛΕΙΑ: όταν η ζήτηση ξεπερνά το ταβάνι, χρησιμοποιούνται ΑΚΡΙΒΩΣ 200 και ΟΛΟΙ οι 55 εξυπηρετούνται στο ίδιο run", async () => {
+  const { served, calls, ctx } = await runNew({ runNumber: 3, demand: () => 25 });
+  assert.equal(calls, CAP);
+  assert.equal(ctx.calls, CAP);
+  const v = [...served.values()];
+  assert.equal(v.reduce((a, b) => a + b, 0), CAP);
+  assert.ok(Math.min(...v) >= 3 && Math.max(...v) <= 4, "max-min: 3 ή 4 η καθεμία");
+  assert.equal(ctx.keptCap, 55 * 25 - CAP);
 });
 
-test("με στάση της Google στην 15η ανάλυση: καμία κλήση μετά την άρνηση, και η αφετηρία κινείται", async () => {
+test("ΜΙΚΤΟ: όσες έχουν λίγα παίρνουν όλα, οι μεγάλες μοιράζονται τα υπόλοιπα, κανένα κενό", async () => {
+  const demand = (s) => (Number(s.slice(1)) % 5 === 0 ? 25 : 1); // 11 μεγάλες, 44 μικρές
+  const { served, calls } = await runNew({ runNumber: 11, demand });
+  for (const [s, v] of served) if (demand(s) === 1) assert.equal(v, 1);
+  assert.equal(calls, CAP);
+  const big = [...served].filter(([s]) => demand(s) === 25).map(([, v]) => v);
+  assert.equal(big.reduce((a, b) => a + b, 0), CAP - 44);
+  assert.ok(Math.max(...big) - Math.min(...big) <= 1);
+});
+
+test("ΣΤΑΣΗ στην 15η: καμία κλήση μετά την άρνηση, 15 διαφορετικές πηγές, και η αφετηρία κινείται ανά run", async () => {
   const firsts = [];
   for (let r = 1; r <= 3; r++) {
-    const { calls, served, ctx } = await simulateRun({ targets: TARGETS, runNumber: r, share: DEFAULT_SHARE, refuseAfter: 15 });
-    assert.equal(calls, 16, "η 16η είναι η άρνηση, μετά τίποτα");
+    const { calls, served, ctx } = await runNew({ runNumber: r, demand: () => 25, refuseAfter: 15 });
+    // Η 16η είναι η πρώτη άρνηση· με 4 ταυτόχρονες, ως 3 ακόμη ήταν ήδη σε πτήση
+    // (ίδια συμπεριφορά με τον παλιό κώδικα). Καμία ΝΕΑ κλήση μετά την άρνηση.
+    assert.ok(calls >= 16 && calls <= 15 + 4, `κλήσεις ${calls}`);
     assert.ok(ctx.refused);
+    assert.equal([...served.values()].filter((v) => v > 0).length, 15, "μία ανά πηγή, όχι 15 σε μία");
     firsts.push([...served].find(([, v]) => v > 0)[0]);
   }
-  assert.equal(new Set(firsts).size, 3, "κάθε run ξεκινά από άλλη πηγή");
+  assert.equal(new Set(firsts).size, 3);
 });
 
-test("ΜΑΡΤΥΡΑΣ ΤΟΥ ΠΑΛΙΟΥ: χωρίς μερίδιο και χωρίς περιστροφή, το τέλος της λίστας λιμοκτονεί για πάντα", async () => {
-  const got = new Set();
-  for (let r = 1; r <= 3; r++) {
-    const { served } = await simulateRun({ targets: TARGETS, runNumber: 0, share: Infinity });
-    for (const [s, v] of served) if (v > 0) got.add(s);
-  }
-  // 200 / 25 = 8 πηγές, πάντα οι ίδιες
-  assert.equal(got.size, 8);
+test("ΜΑΡΤΥΡΑΣ ΤΟΥ ΠΑΛΙΟΥ: με τη σειρά και όλη την ουρά, 8 πηγές τρώνε το ταβάνι και 47 μένουν στο 0", async () => {
+  const { served } = await runOld({ demand: () => 25 });
+  assert.equal([...served.values()].filter((v) => v > 0).length, 8);
 });

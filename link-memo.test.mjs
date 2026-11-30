@@ -337,7 +337,10 @@ test("holdUnresolved: κάθε στοιχείο Google χωρίς απόφαση
 
 test("relay.mjs (Ε1): σφάλμα στην ανάλυση κρατά πίσω τα στοιχεία Google, το log λέει «σε αναμονή»", () => {
   const s = readFileSync(new URL("./relay.mjs", import.meta.url), "utf8");
-  assert.match(s, /catch \(e\) \{\s*payload = holdUnresolved\(payload, \{\}\)\.xml;/);
+  // Χάρτης 7293: η ανάλυση των κύριων πέρασε στο relayPrimaries (δύο φάσεις). Σε
+  // σφάλμα σχεδίου ή κυκλικής ανάλυσης το φορτίο κρατά πίσω ΚΑΘΕ στοιχείο Google.
+  assert.match(s, /if \(!p\.plan \|\| p\.planError\) \{[\s\S]{0,120}?p\.payload = holdUnresolved\(p\.payload, \{\}\)\.xml;/);
+  assert.match(s, /catch \(e\) \{\s*for \(const p of live\) if \(p\.plan\) p\.planError = e;/);
   assert.doesNotMatch(s, /μένουν Google/);
   assert.match(s, /σε αναμονή/);
 });

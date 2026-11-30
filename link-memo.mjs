@@ -142,7 +142,6 @@ export function newRunContext(budget) {
     stored: 0,
     resolved: 0,
     keptCap: 0,
-    keptShare: 0,
     keptRefused: 0,
     held: 0,
     failures: 0,
@@ -167,9 +166,17 @@ export function markRefused(ctx) {
  * `refused: true` όταν το Google αρνείται (429/503). Τότε σταματά ΚΑΘΕ ανάλυση
  * του run, και ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ για το επόμενο run (Ε1).
  */
-export async function resolvePrimaryLinks({
-  source, xml, memo, ctx, today, resolve, known, concurrency = 4, share = Infinity,
-}) {
+export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resolve, known, concurrency = 4 }) {
+  const plan = await planPrimary({ source, xml, memo, today, known });
+  await resolveFair([plan], ctx, resolve, concurrency);
+  return finalizePrimary(plan, ctx, today);
+}
+
+/**
+ * Χάρτης 7290/7293: ΠΡΩΤΟ ΜΙΣΟ. Μνήμη και D1 για τα νεότερα ενός κύριου στόχου,
+ * χωρίς κανένα αίτημα στο Google. Γυρίζει την ουρά όσων θέλουν ανάλυση.
+ */
+export async function planPrimary({ source, xml, memo, today, known }) {
   const cold = !Object.hasOwn(memo.t, source);
   if (cold) memo.t[source] = {};
   const entries = memo.t[source];
@@ -200,38 +207,58 @@ export async function resolvePrimaryLinks({
       checkFailed = true;
     }
   }
-
-  const got = new Map();
   const queue = checkFailed ? [] : fresh.filter((f) => !stored.has(f.link));
-  const attempted = queue.length;
-  let failures = 0;
-  let refusedHere = 0;
-  // ⛔ ΜΕΡΙΔΙΟ ΑΝΑ ΠΗΓΗ (χάρτης 7290): μια πηγή στην αρχή της λίστας με 25 νέα δεν
-  // τρώει το κοινό ταβάνι από όσες είναι στο τέλος. Δες fair-order.mjs.
-  let usedHere = 0;
+  return {
+    source, xml, entries, cold, fresh, stored, checkFailed, reused,
+    queue, attempted: queue.length, got: new Map(), failures: 0, refusedHere: 0,
+  };
+}
+
+/**
+ * Χάρτης 7290/7293: ΤΟ ΚΟΙΝΟ ΤΑΒΑΝΙ ΜΟΙΡΑΖΕΤΑΙ ΚΥΚΛΙΚΑ, ΧΩΡΙΣ ΑΠΩΛΕΙΑ. Μία ανάλυση
+ * από κάθε πηγή με ουρά, με τη σειρά των `plans`, και ξανά από την αρχή, ώσπου να
+ * τελειώσει το ταβάνι, να αρνηθεί το Google ή να αδειάσουν οι ουρές. Αν όλες οι
+ * ουρές χωρούν στο ταβάνι, αναλύονται όλες· αλλιώς κάθε πηγή παίρνει όσο οι
+ * άλλες (max-min) και καμία χωρητικότητα δεν μένει αχρησιμοποίητη. Ίδια στάση
+ * με πριν: μετά την πρώτη άρνηση καμία νέα κλήση.
+ */
+export async function resolveFair(plans, ctx, resolve, concurrency = 4) {
+  // Η σειρά των κλήσεων: γύρος 1 = το 1ο στοιχείο κάθε πηγής, γύρος 2 = το 2ο, …
+  const order = [];
+  const depth = Math.max(0, ...plans.map((p) => p.queue.length));
+  for (let k = 0; k < depth; k++) {
+    for (const p of plans) if (k < p.queue.length) order.push([p, p.queue[k]]);
+  }
+  for (const p of plans) p.queue = [];
+  let next = 0;
   await Promise.all(
-    Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    Array.from({ length: Math.min(concurrency, order.length) }, async () => {
       for (;;) {
-        if (ctx.refused || ctx.budget <= 0 || usedHere >= share) return;
-        const f = queue.shift();
-        if (!f) return;
+        if (ctx.refused || ctx.budget <= 0) return;
+        if (next >= order.length) return;
+        const [p, f] = order[next++];
         ctx.budget--;
         ctx.calls++;
-        usedHere++;
         try {
           const real = await resolve(f.link);
-          if (real) got.set(f.link, real);
-          else failures++;
+          if (real) p.got.set(f.link, real);
+          else p.failures++;
         } catch (e) {
           if (e && e.refused) {
-            refusedHere++;
+            p.refusedHere++;
             markRefused(ctx);
-          } else failures++;
+          } else p.failures++;
         }
       }
     }),
   );
+  // Ό,τι δεν ρωτήθηκε γυρίζει στην ουρά της πηγής του (για το notTried).
+  for (let i = next; i < order.length; i++) order[i][0].queue.push(order[i][1]);
+}
 
+/** ΔΕΥΤΕΡΟ ΜΙΣΟ: γράφει μνήμη και μετρητές, και γυρίζει το φορτίο της πηγής. */
+export function finalizePrimary(plan, ctx, today) {
+  const { entries, fresh, stored, checkFailed, got, attempted, failures, refusedHere } = plan;
   // Χωρίς απάντηση της D1 δεν καταγράφεται τίποτα: το επόμενο run ξαναρωτά.
   // Ε1: γράφεται ΜΟΝΟ ό,τι αποφασίστηκε (διεύθυνση εκδότη ή «η D1 το έχει»).
   if (!checkFailed) {
@@ -241,27 +268,24 @@ export async function resolvePrimaryLinks({
     }
   }
 
-  const { xml: out, held } = holdUnresolved(xml, entries);
+  const { xml: out, held } = holdUnresolved(plan.xml, entries);
 
   // Ό,τι έμεινε στην ουρά δεν ρωτήθηκε ποτέ: λόγω στάσης ή λόγω ταβανιού.
-  const notTried = queue.length;
+  const notTried = plan.queue.length;
   const storedHere = checkFailed ? 0 : fresh.length - attempted;
   ctx.fresh += attempted;
   ctx.stored += storedHere;
   ctx.resolved += got.size;
   ctx.failures += failures;
   ctx.keptRefused += refusedHere;
-  // Γιατί δεν ρωτήθηκε: στάση, κοινό ταβάνι ή εξαντλημένο μερίδιο της πηγής.
-  const shareCut = !ctx.refused && ctx.budget > 0 && notTried > 0;
   if (ctx.refused) ctx.keptRefused += notTried;
-  else if (shareCut) ctx.keptShare += notTried;
   else ctx.keptCap += notTried;
   if (checkFailed) ctx.checkFailed++;
   ctx.held += held;
   return {
     xml: out,
     held,
-    cold,
+    cold: plan.cold,
     checkFailed,
     fresh: attempted,
     stored: storedHere,
@@ -269,8 +293,7 @@ export async function resolvePrimaryLinks({
     failures,
     refused: refusedHere,
     notTried,
-    shareCut,
-    reused,
+    reused: plan.reused,
   };
 }
 

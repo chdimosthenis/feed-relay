@@ -83,10 +83,12 @@ import {
   markRefused,
   holdUnresolved,
   newRunContext,
-  resolvePrimaryLinks,
+  planPrimary,
+  resolveFair,
+  finalizePrimary,
   saveMemo,
 } from "./link-memo.mjs";
-import { fairOrder, shareFrom } from "./fair-order.mjs";
+import { fairOrder, runPool } from "./fair-order.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -109,9 +111,8 @@ const today = dayOf(Date.now());
 const { memo, found: memoFound, purged: memoPurged } = loadMemo(GN_LINKS_FILE);
 const memoLoaded = Object.values(memo.t).reduce((s, e) => s + Object.keys(e).length, 0);
 const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
-// Χάρτης 7290: μερίδιο ανά πηγή και περιστροφή της σειράς των κύριων στόχων
-// (fair-order.mjs). `GN_ROTATE=0` κλείνει την περιστροφή.
-const GN_PRIMARY_SHARE = shareFrom(process.env.GN_PRIMARY_SHARE);
+// Χάρτης 7290/7293: η κυκλική σειρά των κύριων στόχων ξεκινά αλλού σε κάθε run
+// (fair-order.mjs). `GN_ROTATE=0` την κλείνει.
 const RUN_NUMBER =
   process.env.GN_ROTATE === "0" ? 0 : Number(process.env.GITHUB_RUN_NUMBER ?? 0);
 
@@ -269,7 +270,7 @@ async function fetchPrimary(t) {
   return items >= GN_FULL_ANSWER ? fetchPayload(t) : wide;
 }
 
-async function relayOne(t) {
+async function prepareOne(t) {
   let kind = t.kind;
   // ⚠ THIS FLAG USED TO BE DERIVED AND WAS WRONG FOR MOST OF THE ROSTER.
   // It read `kind !== t.kind`, which only differs when a SITEMAP target falls
@@ -337,43 +338,10 @@ async function relayOne(t) {
       }
     }
   }
-  if (isGoogleNewsPrimary(t)) {
-    // ⛔ 3236: διεύθυνση εκδότη για τα ΝΕΑ άρθρα, με ταβάνι και στάση στην
-    // άρνηση. Δες link-memo.mjs για το γιατί χρειάζεται μνήμη. Αν κάτι εδώ
-    // σπάσει, το φορτίο φεύγει αυτούσιο: ποτέ δεν χάνεται κύκλος ύλης.
-    try {
-      const r = await resolvePrimaryLinks({
-        source: t.source,
-        xml: payload,
-        memo,
-        ctx: gn,
-        today,
-        resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
-        known: knownLinks,
-        concurrency: RESOLVE_CONCURRENCY,
-        share: GN_PRIMARY_SHARE,
-      });
-      payload = r.xml;
-      const why = [
-        r.failures > 0 ? `${r.failures} αποτυχία` : "",
-        r.refused > 0 ? `${r.refused} άρνηση` : "",
-        r.notTried > 0
-          ? `${r.notTried} ${gn.refused ? "μετά τη στάση" : r.shareCut ? "πάνω από το μερίδιο" : "πάνω από το ταβάνι"}`
-          : "",
-      ].filter(Boolean);
-      resolvedNote = r.checkFailed
-        ? `, έλεγχος D1 ΑΠΕΤΥΧΕ: καμία ανάλυση, σε αναμονή ${r.held}`
-        : `, διευθύνσεις ${r.resolved}/${r.fresh} νέες` +
-          (why.length ? ` (σε αναμονή: ${why.join(", ")})` : "") +
-          (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "") +
-          (r.stored > 0 ? `, ${r.stored} ήδη στη D1` : "") +
-          (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
-          (r.cold ? ", πρώτη φορά στη μνήμη" : "");
-    } catch (e) {
-      payload = holdUnresolved(payload, {}).xml;
-      resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${e.message}): τα στοιχεία Google σε αναμονή`;
-    }
-  }
+  return { t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote };
+}
+
+async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote }) {
   const post = await fetch(`${FETCHER_URL}/ingest-external`, {
     method: "POST",
     headers: {
@@ -393,6 +361,79 @@ async function relayOne(t) {
   return { bytes: payload.length, kind, viaFallback, resolvedNote };
 }
 
+// Οι στόχοι εκδότη (και κάθε μη κύριος) όπως πριν: φέρε, (εφεδρεία), στείλε.
+async function relayOne(t) {
+  return postOne(await prepareOne(t));
+}
+
+/**
+ * ⛔ Χάρτης 7290/7293: ΟΙ ΚΥΡΙΟΙ ΣΤΟΧΟΙ GOOGLE ΣΕ ΔΥΟ ΦΑΣΕΙΣ. Ως τώρα ο καθένας
+ * έτρωγε από το κοινό ταβάνι με τη σειρά του targets.json, και το τέλος της
+ * λίστας έμενε χωρίς ανάλυση σε κάθε γεμάτο ή κομμένο run (WomenOnly 52/55: 0
+ * αναλύσεις 06:01Z→09:08Z 30/11). Τώρα: (Α) φέρνονται όλες οι ροές τους· (Β)
+ * μνήμη και D1 ανά πηγή, και ΜΙΑ κυκλική ανάλυση για όλους (resolveFair), με
+ * αφετηρία που περιστρέφεται ανά run· (Γ) στέλνονται. Ίδιο ταβάνι, ίδια στάση,
+ * κανένα επιπλέον αίτημα· καμία χωρητικότητα δεν μένει αχρησιμοποίητη.
+ */
+async function relayPrimaries(primaries, log) {
+  const preps = await runPool(primaries, CONCURRENCY, async (t) => {
+    try {
+      return await prepareOne(t);
+    } catch (e) {
+      log.fail(t, e);
+      return null;
+    }
+  });
+  const live = preps.filter(Boolean);
+  await runPool(live, CONCURRENCY, async (p) => {
+    try {
+      p.plan = await planPrimary({ source: p.t.source, xml: p.payload, memo, today, known: knownLinks });
+    } catch (e) {
+      p.planError = e;
+    }
+  });
+  try {
+    await resolveFair(
+      live.filter((p) => p.plan).map((p) => p.plan),
+      gn,
+      (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
+      RESOLVE_CONCURRENCY,
+    );
+  } catch (e) {
+    for (const p of live) if (p.plan) p.planError = e;
+  }
+  for (const p of live) {
+    if (!p.plan || p.planError) {
+      // Αν κάτι εδώ σπάσει, ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ (Ε1), ποτέ με Google.
+      p.payload = holdUnresolved(p.payload, {}).xml;
+      p.resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${(p.planError && p.planError.message) || "χωρίς σχέδιο"}): τα στοιχεία Google σε αναμονή`;
+      continue;
+    }
+    const r = finalizePrimary(p.plan, gn, today);
+    p.payload = r.xml;
+    const why = [
+      r.failures > 0 ? `${r.failures} αποτυχία` : "",
+      r.refused > 0 ? `${r.refused} άρνηση` : "",
+      r.notTried > 0 ? `${r.notTried} ${gn.refused ? "μετά τη στάση" : "πάνω από το ταβάνι"}` : "",
+    ].filter(Boolean);
+    p.resolvedNote = r.checkFailed
+      ? `, έλεγχος D1 ΑΠΕΤΥΧΕ: καμία ανάλυση, σε αναμονή ${r.held}`
+      : `, διευθύνσεις ${r.resolved}/${r.fresh} νέες` +
+        (why.length ? ` (σε αναμονή: ${why.join(", ")})` : "") +
+        (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "") +
+        (r.stored > 0 ? `, ${r.stored} ήδη στη D1` : "") +
+        (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
+        (r.cold ? ", πρώτη φορά στη μνήμη" : "");
+  }
+  await runPool(live, CONCURRENCY, async (p) => {
+    try {
+      log.ok(p.t, await postOne(p));
+    } catch (e) {
+      log.fail(p.t, e);
+    }
+  });
+}
+
 if (!FETCHER_URL || !FETCHER_SECRET) {
   console.error("FETCHER_URL / FETCHER_SECRET not configured");
   process.exit(1);
@@ -404,7 +445,21 @@ let failures = 0;
 // substituted by the aggregator is not a healthy run, and until this line
 // existed the summary reported it as one.
 const fallbacks = [];
-const queue = fairOrder(TARGETS, RUN_NUMBER);
+const ORDERED = fairOrder(TARGETS, RUN_NUMBER);
+const queue = ORDERED.filter((t) => !isGoogleNewsPrimary(t));
+const LOG = {
+  ok(t, r) {
+    ok++;
+    if (r.viaFallback) fallbacks.push(t.source);
+    console.log(
+      `✓ ${t.source} (${r.kind}${r.viaFallback ? ", fallback" : ""}${r.resolvedNote ?? ""}): relayed ${r.bytes} bytes`,
+    );
+  },
+  fail(t, e) {
+    failures++;
+    console.error(`✗ ${t.source} (${t.kind}): ${e.message}`);
+  },
+};
 
 async function worker() {
   for (;;) {
@@ -424,8 +479,9 @@ async function worker() {
   }
 }
 
+await relayPrimaries(ORDERED.filter((t) => isGoogleNewsPrimary(t)), LOG);
 await Promise.all(
-  Array.from({ length: Math.min(CONCURRENCY, TARGETS.length) }, worker),
+  Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker),
 );
 
 console.log(
@@ -466,12 +522,12 @@ try {
 }
 console.log(
   `Google News κύριοι στόχοι: νέες ${gn.fresh} · αναλύθηκαν ${gn.resolved} · ` +
-    `σε αναμονή ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, μερίδιο ${gn.keptShare}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
+    `σε αναμονή ${gn.fresh - gn.resolved} (ταβάνι ${gn.keptCap}, άρνηση ${gn.keptRefused}, αποτυχία ${gn.failures}) · ` +
     `στοιχεία Google πίσω ${gn.held} · ` +
     (memoPurged > 0 ? `σβήστηκαν ${memoPurged} «κρατά Google» της μνήμης v1 · ` : "") +
     `ήδη στη D1 ${gn.stored}` +
     (gn.checkFailed > 0 ? ` · έλεγχος D1 ΑΠΕΤΥΧΕ σε ${gn.checkFailed} στόχους` : "") +
-    ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, μερίδιο ${GN_PRIMARY_SHARE}/πηγή, run ${RUN_NUMBER}) · ` +
+    ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, κυκλικά, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,
 );
 console.log(
