@@ -76,6 +76,18 @@ test("parseGnItems/summarize: μετρά μόνο τα στοιχεία του h
   assert.equal(s.oldest, "2026-11-28T10:00:00.000Z");
 });
 
+test("summarize: «all» = ΟΛΑ τα στοιχεία του host με πλήρη τίτλο και pubDate, ως 100 (χάρτης 7406)", () => {
+  const long = "Τ".repeat(180);
+  const many = Array.from({ length: 104 }, (_, i) => item(`${long} ${i}`, "2026-11-29T10:00:00Z", "https://a.gr"));
+  const s = summarize("a.gr", parseGnItems(rss(item("Ξένο", "2026-11-29T11:00:00Z", "https://other.gr"), ...many)));
+  assert.equal(s.ownItems, 104);
+  assert.equal(s.all.length, 100);
+  assert.deepEqual(s.all[0], { title: `${long} 0`, at: "2026-11-29T10:00:00.000Z" });
+  assert.ok(s.all.every((i) => i.title !== "Ξένο"));
+  const noDate = summarize("a.gr", [{ title: "Χ", at: null, srcHost: "a.gr" }]);
+  assert.deepEqual(noDate.all, [{ title: "Χ", at: null }]);
+});
+
 test("run: δύο ερωτήματα ανά host, μόνο Google, έντιμη ταυτότητα, χωρίς ανακατεύθυνση", async () => {
   const f = fakeFetch(() => ({ status: 200, body: rss(item("Α", "2026-11-29T10:00:00Z", "https://a.gr")) }));
   const g = createGnSites({ fetchImpl: f });

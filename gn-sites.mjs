@@ -23,6 +23,8 @@ import { pathToFileURL } from "node:url";
 import { honestHeaders } from "./honest-headers.mjs";
 
 export const GN_SITES_MAX = 12;
+/** Στοιχεία του host που γράφονται στο gn-sites.json, ανά ερώτημα. */
+export const GN_ITEMS_MAX = 100;
 export const GN_SITES_WINDOWS = ["1d", "2d"];
 const GOOGLE_ORIGIN = "https://news.google.com";
 
@@ -104,6 +106,11 @@ export function summarize(host, items) {
     newest: ats.length ? new Date(Math.max(...ats)).toISOString() : null,
     oldest: ats.length ? new Date(Math.min(...ats)).toISOString() : null,
     sample: own.slice(0, 3).map((i) => i.title.slice(0, 100)),
+    // Χάρτης 7406: όλοι οι τίτλοι, για τη σύγκριση με τη D1 εκτός runner.
+    all: own.slice(0, GN_ITEMS_MAX).map((i) => ({
+      title: i.title.slice(0, 300),
+      at: i.at === null ? null : new Date(i.at).toISOString(),
+    })),
   };
 }
 
