@@ -61,6 +61,13 @@
     "wideUrl": "https://news.google.com/rss/search?q=site%3Akalavrytapress.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
+    "source": "Κοινή Γνώμη Σύρου",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Akoinignomi.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.koinignomi.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Akoinignomi.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "ΛΑΚΩΝΙΚΟΣ ΤΥΠΟΣ",
     "kind": "rss",
     "url": "https://lakonikos.gr/index.php?option=com_k2&view=itemlist&format=feed&type=rss",
