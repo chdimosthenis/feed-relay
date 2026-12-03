@@ -21,6 +21,13 @@
     "wideUrl": "https://news.google.com/rss/search?q=site%3Agegonota.news%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
+    "source": "Δημοκράτης Λέσβου",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Adimokratis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.dimokratis.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Adimokratis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "Ελευθερία Καλαμάτας",
     "kind": "sitemap",
     "url": "https://eleftheriaonline.gr/component/jmap/sitemap/gnews?format=gnews",
@@ -38,6 +45,13 @@
     "kind": "rss",
     "url": "https://efkozani.gr/feed/",
     "referer": "https://efkozani.gr"
+  },
+  {
+    "source": "Η Εποχή",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aepohi.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://epohi.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aepohi.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Καλάβρυτα Press",
@@ -191,6 +205,13 @@
     "referer": "https://www.dikastikoreportaz.gr"
   },
   {
+    "source": "Drive",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Adrive.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.drive.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Adrive.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "e-Thessalia",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Ae-thessalia.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
@@ -249,6 +270,13 @@
     "url": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://flamis.gr",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Aflamis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
+    "source": "Forbes Greece",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aforbesgreece.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.forbesgreece.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aforbesgreece.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Gavros",
