@@ -45,6 +45,15 @@ jobs:
           path: gn-links.json
           key: gn-links-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gn-links-
+      # Χάρτης GO 7918 (gn-fewer.mjs): η αναμονή ανά κύριο στόχο, σε ΔΙΚΗ της
+      # κρυφή μνήμη. ⛔ Όχι στο ίδιο `path` με το gn-links.json: άλλο `path`
+      # σημαίνει άλλη έκδοση cache, και η μνήμη συνδέσμων θα χανόταν.
+      - name: Restore the Google News wait times
+        uses: actions/cache/restore@v4
+        with:
+          path: gn-wait.json
+          key: gn-wait-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gn-wait-
       # Ενας έλεγχος που δεν τρέχει δεν πιστοποιεί τίποτα. Τρέχει ΠΡΙΝ την
       # αναμετάδοση ώστε το κόκκινο να φαίνεται στο ίδιο log, αλλά ΔΕΝ την
       # φράζει: ο κανόνας του αναμεταδότη είναι «ποτέ δεν χάνεται άρθρο», και
@@ -69,7 +78,7 @@ jobs:
           # run ξανά όλα): έως ≈900 αναλύσεις ανά run. Με τη μνήμη αναλύονται μόνο
           # τα νέα, άρα 200 (≤400 αιτήματα) είναι λιγότερα αιτήματα προς το Google
           # από πριν, με περιθώριο για τις αιχμές.
-          GN_PRIMARY_RESOLVE_CAP: "200"
+          GN_PRIMARY_RESOLVE_CAP: "100"
           # Χάρτης 7405/7406: κύματα των κύριων (gn-waves.mjs), +≈60 s ανά run μέσα
           # στο timeout των 12′ (run ≈40 s). Επαναφορά χωρίς revert: GN_WAVES "1".
           GN_WAVES: "4"
@@ -92,3 +101,9 @@ jobs:
         with:
           path: gn-links.json
           key: gn-links-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the Google News wait times
+        if: always() && hashFiles('gn-wait.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: gn-wait.json
+          key: gn-wait-${{ github.run_id }}-${{ github.run_attempt }}
