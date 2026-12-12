@@ -45,6 +45,14 @@ jobs:
           path: gn-links.json
           key: gn-links-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gn-links-
+      # Χάρτης GO 12/12 (gn-dropped.mjs): ΔΙΚΗ του κρυφή μνήμη. ⛔ Όχι στο `path` του
+      # gn-links.json: άλλο `path` = άλλη έκδοση cache, και η μνήμη συνδέσμων χάνεται.
+      - name: Restore the unresolved-items record
+        uses: actions/cache/restore@v4
+        with:
+          path: gn-dropped.json
+          key: gn-dropped-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gn-dropped-
       # Ενας έλεγχος που δεν τρέχει δεν πιστοποιεί τίποτα. Τρέχει ΠΡΙΝ την
       # αναμετάδοση ώστε το κόκκινο να φαίνεται στο ίδιο log, αλλά ΔΕΝ την
       # φράζει: ο κανόνας του αναμεταδότη είναι «ποτέ δεν χάνεται άρθρο», και
@@ -92,3 +100,9 @@ jobs:
         with:
           path: gn-links.json
           key: gn-links-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the unresolved-items record
+        if: always() && hashFiles('gn-dropped.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: gn-dropped.json
+          key: gn-dropped-${{ github.run_id }}-${{ github.run_attempt }}

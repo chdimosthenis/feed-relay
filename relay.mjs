@@ -90,6 +90,7 @@ import {
 } from "./link-memo.mjs";
 import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
+import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -112,6 +113,8 @@ const today = dayOf(Date.now());
 const { memo, found: memoFound, purged: memoPurged } = loadMemo(GN_LINKS_FILE);
 const memoLoaded = Object.values(memo.t).reduce((s, e) => s + Object.keys(e).length, 0);
 const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
+const GN_DROPPED_FILE = process.env.GN_DROPPED_FILE ?? "gn-dropped.json";
+const gnDropped = loadDropped(GN_DROPPED_FILE);
 // Χάρτης 7290/7293: η κυκλική σειρά των κύριων στόχων ξεκινά αλλού σε κάθε run
 // (fair-order.mjs). `GN_ROTATE=0` την κλείνει.
 const RUN_NUMBER =
@@ -411,6 +414,14 @@ async function relayPrimaries(primaries, log) {
       continue;
     }
     const r = finalizePrimary(p.plan, gn, today);
+    // Μόνο καταγραφή· ένα σφάλμα εδώ δεν κοστίζει ποτέ αποστολή.
+    if (!r.checkFailed) {
+      try {
+        noteSource(gnDropped, p.t.source, p.plan.xml, p.plan.entries, Date.now());
+      } catch (e) {
+        console.error(`gn-dropped: ${p.t.source}: ${e.name}`);
+      }
+    }
     p.payload = r.xml;
     const why = [
       r.failures > 0 ? `${r.failures} αποτυχία` : "",
@@ -531,6 +542,16 @@ if (GN_MEASURE) {
 
 // Η μνήμη γράφεται ΠΡΙΝ από το κόκκινο έξοδο: λέει με ποια διεύθυνση έφυγε κάθε
 // άρθρο, και αυτό ισχύει είτε το run πέτυχε είτε όχι.
+if (!FAST) {
+  try {
+    const d = saveDropped(GN_DROPPED_FILE, gnDropped, Date.now());
+    console.log(
+      `Google News χωρίς ανάλυση εκτός παραθύρου: ${d.new24h} το 24ωρο, ${d.dropped} σε 14 ημέρες · σε αναμονή ${d.pending}`,
+    );
+  } catch (e) {
+    console.error(`gn-dropped.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.name}`);
+  }
+}
 let memoNote;
 try {
   const s = saveMemo(GN_LINKS_FILE, memo, today);
