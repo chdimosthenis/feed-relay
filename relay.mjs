@@ -90,7 +90,6 @@ import {
 } from "./link-memo.mjs";
 import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
-import { loadWait, noteWait, parseEvery, prioritize, saveWait, sparseSkip } from "./gn-fewer.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -117,11 +116,6 @@ const gn = newRunContext(GN_PRIMARY_RESOLVE_CAP);
 // (fair-order.mjs). `GN_ROTATE=0` την κλείνει.
 const RUN_NUMBER =
   process.env.GN_ROTATE === "0" ? 0 : Number(process.env.GITHUB_RUN_NUMBER ?? 0);
-// Χάρτης GO 7918 (gn-fewer.mjs): αραιοί κάθε 3ο run, προτεραιότητα αναμονής.
-const GN_SPARSE_EVERY = parseEvery(process.env.GN_SPARSE_EVERY);
-const GN_WAIT_PRIORITY = process.env.GN_WAIT_PRIORITY !== "0";
-const GN_WAIT_FILE = process.env.GN_WAIT_FILE ?? "gn-wait.json";
-const gnWait = loadWait(GN_WAIT_FILE);
 
 async function fetchPayload(t) {
   const res = await fetch(t.url, {
@@ -414,12 +408,10 @@ async function relayPrimaries(primaries, log) {
       // Αν κάτι εδώ σπάσει, ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ (Ε1), ποτέ με Google.
       p.payload = holdUnresolved(p.payload, {}).xml;
       p.resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${(p.planError && p.planError.message) || "χωρίς σχέδιο"}): τα στοιχεία Google σε αναμονή`;
-      noteWait(gnWait, p.t.source, 1, Date.now());
       continue;
     }
     const r = finalizePrimary(p.plan, gn, today);
     p.payload = r.xml;
-    noteWait(gnWait, p.t.source, r.checkFailed ? r.held : r.fresh - r.resolved, Date.now());
     const why = [
       r.failures > 0 ? `${r.failures} αποτυχία` : "",
       r.refused > 0 ? `${r.refused} άρνηση` : "",
@@ -492,27 +484,8 @@ async function worker() {
 // Χάρτης 7405/7406: τα κύματα (gn-waves.mjs). `GN_WAVES=1` = η παλιά σειρά.
 const GN_WAVES = parseWaves(process.env.GN_WAVES);
 const GN_WAVE_PAUSE_MS = parsePause(process.env.GN_WAVE_PAUSE_MS);
-const allPrimaries = ORDERED.filter((t) => isGoogleNewsPrimary(t));
-const sparseOff = allPrimaries.filter((t) => sparseSkip(t.source, RUN_NUMBER, GN_SPARSE_EVERY));
-const primaryTargets = prioritize(
-  allPrimaries.filter((t) => !sparseOff.includes(t)),
-  GN_WAIT_PRIORITY ? gnWait : {},
-);
-{
-  const now = Date.now();
-  const waiting = primaryTargets
-    .filter((t) => gnWait[t.source] > 0)
-    .slice(0, 5)
-    .map((t) => `${t.source} ${((now - gnWait[t.source]) / 3600000).toFixed(1)}ω`);
-  console.log(
-    `Google News λιγότερα αιτήματα: αραιοί εκτός αυτού του run ${sparseOff.length} (κάθε ${GN_SPARSE_EVERY}ο run)` +
-      (sparseOff.length ? `: ${sparseOff.map((t) => t.source).join(", ")}` : "") +
-      ` · προτεραιότητα αναμονής ${GN_WAIT_PRIORITY ? "ΝΑΙ" : "όχι"}` +
-      (waiting.length ? ` · πρώτοι: ${waiting.join(", ")}` : ""),
-  );
-}
 const waves = await runWaves({
-  targets: primaryTargets,
+  targets: ORDERED.filter((t) => isGoogleNewsPrimary(t)),
   waves: GN_WAVES,
   ctx: gn,
   pauseMs: GN_WAVE_PAUSE_MS,
@@ -558,11 +531,6 @@ if (GN_MEASURE) {
 
 // Η μνήμη γράφεται ΠΡΙΝ από το κόκκινο έξοδο: λέει με ποια διεύθυνση έφυγε κάθε
 // άρθρο, και αυτό ισχύει είτε το run πέτυχε είτε όχι.
-try {
-  saveWait(GN_WAIT_FILE, gnWait);
-} catch (e) {
-  console.error(`gn-wait.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.message}`);
-}
 let memoNote;
 try {
   const s = saveMemo(GN_LINKS_FILE, memo, today);
