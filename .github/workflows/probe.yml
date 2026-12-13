@@ -1,11 +1,15 @@
 name: probe
 
 # ⛔ ΜΟΝΟ ΣΤΟΝ ΚΛΑΔΟ line-1/athinorama-gap (χάρτης 7992, 8000). ΔΕΝ ΜΠΑΙΝΕΙ ΣΤΟ main: εκεί το probe.yml μένει όπως είναι.
-# Μετρά τα sitemap των ανοιχτών εκδοτών, ως 2 αιτήματα ο καθένας. Καμία cache, κανένα μυστικό, καμία αποστολή στον fetcher.
+# Διαβάζει το δικό του sitemap ενός εκδότη που δεν μας αρνείται. Καμία cache, κανένα μυστικό, καμία αποστολή στον fetcher.
 on:
   workflow_dispatch:
     inputs:
+      phase: { required: true, type: choice, options: [list, pages] }
       pubkey: { required: true, type: string }
+      months: { required: false, type: string }
+      children: { required: false, type: string }
+      hashes: { required: false, type: string }
 
 permissions:
   contents: read
@@ -13,11 +17,16 @@ permissions:
 jobs:
   door:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: node --test door-read.test.mjs door-measure.test.mjs
-      - env: { PUBKEY: "${{ inputs.pubkey }}" }
-        run: node door-measure.mjs
+      - run: node --test door-read.test.mjs
+      - env:
+          PHASE: ${{ inputs.phase }}
+          PUBKEY: ${{ inputs.pubkey }}
+          MONTHS: ${{ inputs.months }}
+          CHILDREN: ${{ inputs.children }}
+          HASHES: ${{ inputs.hashes }}
+        run: node door-read.mjs
       - uses: actions/upload-artifact@v4
         with: { name: door-enc, path: out.bin, retention-days: 1 }

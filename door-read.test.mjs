@@ -80,3 +80,11 @@ test("το κλειδωμένο αποτέλεσμα ανοίγει μόνο μ�
   d.setAuthTag(b(o.tag));
   assert.deepEqual(JSON.parse(gunzipSync(Buffer.concat([d.update(b(o.body)), d.final()]))), { t: "τίτλος" });
 });
+
+test("φάση 1 με γνωστό παιδί: ένα αίτημα, ούτε robots ούτε ευρετήριο", async () => {
+  const seen = [];
+  const a = ask({ [`${B}/sm19.xml`]: [200, child(`${B}/a/`, `${B}/b/`)] }, 5, seen);
+  const r = await runList({ months: [], known: [`${B}/sm19.xml`], asker: a });
+  assert.equal(r.urls.length, 2);
+  assert.deepEqual(seen.map((s) => s.url), [`${B}/sm19.xml`]);
+});

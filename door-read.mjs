@@ -10,8 +10,8 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { honestHeaders, isChallenge } from "./honest-headers.mjs";
 
-/** Ο host που διαβάζεται. ⛔ Η Athinorama αρνήθηκε (403, 13/12 22:31Z): ΜΗΝ ξανατρέξεις με αυτόν. */
-export const HOST = "www.athinorama.gr";
+/** Ο ΜΟΝΟΣ host που επιτρέπεται. Νέα πηγή = νέο commit με γραμμή χάρτη. ⛔ Η Athinorama αρνήθηκε (403, 13/12 22:31Z). */
+export const HOST = "www.sportdog.gr";
 export const MAX_REQUESTS = { list: 5, pages: 50 };
 export const PAUSE_MS = 2_500;
 const MAX_BODY = 600_000;
@@ -64,8 +64,13 @@ export function makeAsker({ max, host = HOST, fetchImpl = fetch, sleep = (ms) =>
   return { ask, st };
 }
 
-/** Φάση 1: robots, ευρετήριο, παιδιά των μηνών. */
-export async function runList({ months, asker }) {
+/** Φάση 1: με γνωστά παιδιά μόνο αυτά (1 αίτημα το καθένα)· αλλιώς robots, ευρετήριο, παιδιά των μηνών. */
+export async function runList({ months, known = [], asker }) {
+  if (known.length > 0) {
+    const urls = [];
+    for (const c of known) for (const u of parseUrls((await asker.ask(c, "sitemap")) ?? "")) urls.push({ ...u, child: c });
+    return { children: known, urls };
+  }
   const robots = await asker.ask(`https://${HOST}/robots.txt`, "none");
   const declared = [...(robots ?? "").matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => m[1]);
   const root = declared.find((u) => u.startsWith(`https://${HOST}/`)) ?? `https://${HOST}/sitemap.xml`;
@@ -109,7 +114,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const phase = process.env.PHASE === "pages" ? "pages" : "list";
   const asker = makeAsker({ max: MAX_REQUESTS[phase] });
   const out = phase === "list"
-    ? await runList({ months: list(process.env.MONTHS), asker })
+    ? await runList({ months: list(process.env.MONTHS), known: list(process.env.CHILDREN), asker })
     : await runPages({ children: list(process.env.CHILDREN), hashes: list(process.env.HASHES), asker });
   out.st = asker.st;
   const n = phase === "list" ? `παιδιά ${out.children.length}, διευθύνσεις ${out.urls.length}` : `σελίδες ${out.pages.filter((p) => p.html).length} από ${out.planned}, δεν βρέθηκαν ${out.notFound}`;
