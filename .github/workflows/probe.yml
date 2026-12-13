@@ -1,31 +1,26 @@
 name: probe
 
-# ⛔ ΜΟΝΟ ΣΤΟΝ ΚΛΑΔΟ line-3/gap-measure (χάρτης GO 7963). ΔΕΝ ΜΠΑΙΝΕΙ ΣΤΟ main: εκεί το
-# probe.yml μένει όπως είναι. Μέτρηση κενού σε δημόσια ευρετήρια, κανένα αίτημα σε εκδότη.
+# ⛔ ΜΟΝΟ ΣΤΟΝ ΚΛΑΔΟ line-3/dropped-measure (χάρτης 7976). ΔΕΝ ΜΠΑΙΝΕΙ ΣΤΟ main. Διαβάζει δύο
+# κρυφές μνήμες, δεν γράφει καμία, δεν κάνει αίτημα σε Google ή εκδότη.
 on:
   workflow_dispatch:
     inputs:
-      domain: { required: true, type: string }
-      days: { required: true, type: string }
-      from: { required: true, type: string }
-      to: { required: true, type: string }
+      pubkey: { required: true, type: string }
 
 permissions:
   contents: read
 
 jobs:
-  gap:
+  dropped:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: node --test gap-measure.test.mjs
-      - env:
-          DOMAIN: ${{ inputs.domain }}
-          DAYS: ${{ inputs.days }}
-          FROM: ${{ inputs.from }}
-          TO: ${{ inputs.to }}
-        run: node gap-measure.mjs
+      - uses: actions/cache/restore@v4
+        with: { path: gn-links.json, key: gn-links-none, restore-keys: gn-links- }
+      - uses: actions/cache/restore@v4
+        with: { path: gn-dropped.json, key: gn-dropped-none, restore-keys: gn-dropped- }
+      - env: { PUBKEY: "${{ inputs.pubkey }}" }
+        run: node drop-export.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('gap-measure.json') != ''
-        with: { name: gap-measure, path: gap-measure.json, retention-days: 1 }
+        with: { name: dropped-enc, path: out.bin, retention-days: 1 }
