@@ -17,7 +17,7 @@ permissions:
 jobs:
   door:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: node --test door-read.test.mjs

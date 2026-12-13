@@ -96,3 +96,13 @@ test("κοινή σελίδα με robots index,follow και tdm 0 δεν στ�
   assert.ok(await a.ask(`${B}/1/`, "html"));
   assert.equal(a.st.stopped, null);
 });
+
+test("δύο 500 στη σειρά σταματούν, ένα ανάμεσα σε καλές όχι", async () => {
+  const seen = [];
+  const a = ask({ [`${B}/1`]: [500, ""], [`${B}/2`]: [200, "ok"], [`${B}/3`]: [500, ""], [`${B}/4`]: [502, ""], [`${B}/5`]: [200, "ok"] }, 50, seen);
+  for (const i of [1, 2]) await a.ask(`${B}/${i}`, "html");
+  assert.equal(a.st.stopped, null);
+  for (const i of [3, 4, 5]) await a.ask(`${B}/${i}`, "html");
+  assert.match(a.st.stopped, /δύο HTTP 502/);
+  assert.equal(seen.length, 4);
+});

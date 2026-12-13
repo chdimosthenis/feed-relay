@@ -12,8 +12,8 @@ import { honestHeaders, isChallenge } from "./honest-headers.mjs";
 
 /** Ο ΜΟΝΟΣ host που επιτρέπεται. Νέα πηγή = νέο commit με γραμμή χάρτη. ⛔ Η Athinorama αρνήθηκε (403, 13/12 22:31Z). */
 export const HOST = "www.sportdog.gr";
-export const MAX_REQUESTS = { list: 5, pages: 50 };
-export const PAUSE_MS = 2_500;
+export const MAX_REQUESTS = { list: 5, pages: 210 };
+export const PAUSE_MS = 3_000;
 const MAX_BODY = 600_000;
 const REFUSAL = new Set([401, 403, 429, 503]);
 const BOT_WALL = /_Incapsula_|captcha-delivery\.com|<title>\s*(Attention Required|Access denied|Verifying)/i;
@@ -44,6 +44,7 @@ export const childrenOf = (index, months) =>
 
 export function makeAsker({ max, host = HOST, fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pause = PAUSE_MS }) {
   const st = { requests: 0, codes: {}, stopped: null };
+  let serverErrors = 0; // 5xx στη σειρά
   const ask = async (url, kind) => {
     if (st.stopped) return null;
     if (new URL(url).hostname !== host || new URL(url).protocol !== "https:") {
@@ -63,6 +64,8 @@ export function makeAsker({ max, host = HOST, fetchImpl = fetch, sleep = (ms) =>
       if (REFUSAL.has(r.status)) st.stopped = `άρνηση HTTP ${r.status}`;
       else if (isChallenge(r.headers.get("cf-mitigated"), body) || BOT_WALL.test(body.slice(0, 4096))) st.stopped = "δοκιμασία bot";
       else if (reservesTdm(r.headers, body)) st.stopped = "επιφύλαξη TDM/AI";
+      serverErrors = r.status >= 500 ? serverErrors + 1 : 0;
+      if (serverErrors >= 2) st.stopped ??= `δύο HTTP ${r.status} στη σειρά`;
       return st.stopped || r.status !== 200 ? null : body;
     } catch (e) {
       st.stopped = `δίκτυο: ${e.name}`;
