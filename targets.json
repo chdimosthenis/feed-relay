@@ -235,6 +235,12 @@
   {
     "source": "Economy Today",
     "kind": "rss",
+    "url": "https://economytoday.sigmalive.com/rss.xml",
+    "referer": "https://economytoday.sigmalive.com"
+  },
+  {
+    "source": "Economy Today",
+    "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aeconomytoday.sigmalive.com%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://economytoday.sigmalive.com",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Aeconomytoday.sigmalive.com%20when%3A7d&hl=el&gl=GR&ceid=GR:el"

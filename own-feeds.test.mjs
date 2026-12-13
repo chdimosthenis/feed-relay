@@ -12,6 +12,7 @@ import { fairOrder } from "./fair-order.mjs";
 const ALL = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
 const OWN = {
   "iatronet": "https://www.iatronet.gr/rss.xml",
+  "Economy Today": "https://economytoday.sigmalive.com/rss.xml",
 };
 const GOOGLE_STAYS = new Set(Object.keys(OWN));
 
