@@ -325,6 +325,12 @@
   {
     "source": "iatronet",
     "kind": "rss",
+    "url": "https://www.iatronet.gr/rss.xml",
+    "referer": "https://www.iatronet.gr"
+  },
+  {
+    "source": "iatronet",
+    "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aiatronet.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://www.iatronet.gr",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Aiatronet.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
