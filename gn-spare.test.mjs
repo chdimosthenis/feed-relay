@@ -132,5 +132,7 @@ test("log μόνο πλήθη· άδειος τίτλος στο τέλος γι
   const y = readFileSync(new URL("./.github/workflows/relay.yml", import.meta.url), "utf8");
   assert.match(y, /GN_PRIMARY_RESOLVE_CAP: "200"/);
   assert.match(y, /GN_SPARE_PER_RUN: "100"/);
-  assert.equal(parsePlan(y.match(/GN_GAP: "([^"]*)"/)[1]).length, 30);
+  // Χάρτης 7984: τα παλιά χαμένα κλειδωμένα στη δοκιμή ώσπου να μαρτυρηθούν τα 20.
+  assert.deepEqual(parsePlan(y.match(/GN_GAP: "([^"]*)"/)[1]).map((x) => x.key), ["Liberal.gr|2026-12-11"]);
+  assert.match(y, /GN_GAP_MAX_TOTAL: "20"/);
 });
