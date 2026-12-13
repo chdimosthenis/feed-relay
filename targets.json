@@ -451,6 +451,13 @@
     "referer": "https://www.larissanet.gr"
   },
   {
+    "source": "Liberal.gr",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aliberal.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://www.liberal.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aliberal.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "LiFO",
     "kind": "html",
     "url": "https://www.lifo.gr/now",
