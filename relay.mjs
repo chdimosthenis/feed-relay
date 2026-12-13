@@ -88,6 +88,7 @@ import {
   finalizePrimary,
   saveMemo,
 } from "./link-memo.mjs";
+import { homeToRss } from "./home-rss.mjs";
 import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
@@ -265,6 +266,8 @@ async function knownLinks(links) {
 const GN_FULL_ANSWER = 95;
 
 async function fetchPrimary(t) {
+  // Πηγή χωρίς ροή: η αρχική γίνεται μικρό RSS εδώ (home-rss.mjs). Σφάλμα = εφεδρεία, όπως κάθε άρνηση.
+  if (t.home) return homeToRss(t.home, await fetchPayload({ ...t, kind: "html" }), Date.now());
   if (!t.wideUrl) return fetchPayload(t);
   let wide;
   try {
