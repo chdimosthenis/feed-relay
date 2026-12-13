@@ -92,6 +92,7 @@ import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
 import { gapLine, loadGap, parsePlan, runGap, saveGap } from "./gn-gap.mjs";
+import { spareDropped, spareLine, spareLive } from "./gn-spare.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -384,6 +385,7 @@ async function relayOne(t) {
  * αφετηρία που περιστρέφεται ανά run· (Γ) στέλνονται. Ίδιο ταβάνι, ίδια στάση,
  * κανένα επιπλέον αίτημα· καμία χωρητικότητα δεν μένει αχρησιμοποίητη.
  */
+const waveLeftovers = [];
 async function relayPrimaries(primaries, log) {
   const preps = await runPool(primaries, CONCURRENCY, async (t) => {
     try {
@@ -419,6 +421,7 @@ async function relayPrimaries(primaries, log) {
       continue;
     }
     const r = finalizePrimary(p.plan, gn, today);
+    if (p.plan.queue.length > 0) waveLeftovers.push(p.plan);
     // Μόνο καταγραφή· ένα σφάλμα εδώ δεν κοστίζει ποτέ αποστολή.
     if (!r.checkFailed) {
       try {
@@ -545,39 +548,59 @@ if (GN_MEASURE) {
   }
 }
 
-// Τα χαμένα των πέντε (gn-gap.mjs, χάρτης 7969): ΤΕΛΕΥΤΑΙΑ, με ό,τι περίσσεψε, πριν γραφτεί η
-// μνήμη συνδέσμων. Κενό `GN_GAP` = σβηστό. Σφάλμα εδώ δεν αγγίζει τη ζωντανή ύλη.
-if (!FAST && process.env.GN_GAP) {
-  const file = process.env.GN_GAP_FILE ?? "gn-gap.json";
-  const state = loadGap(file);
+// ── ΤΟ ΠΕΡΙΣΣΕΥΜΑ (gn-spare.mjs, χάρτης 7981/7982) ── ΤΕΛΕΥΤΑΙΟ, με ό,τι έμεινε από το ταβάνι,
+// μόνο αν το Google δεν αρνήθηκε τίποτα στο run. Σειρά: ζωντανά που έκοψε το μερίδιο του κύματός
+// τους → όσα βγήκαν από τα 25 χωρίς ανάλυση → τα παλιά χαμένα των πέντε (gn-gap.mjs, 7969).
+// Πριν γραφτούν οι μνήμες. Σφάλμα εδώ δεν αγγίζει ό,τι έχει ήδη σταλεί.
+if (!FAST) {
+  const spareCap = Number(process.env.GN_SPARE_PER_RUN) || 0;
+  const common = {
+    ctx: gn,
+    memo,
+    today,
+    deadline: Date.now() + 4 * 60_000,
+    resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
+    post: (source, payload) =>
+      postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
+  };
+  let spare = { refused: false, calls: 0 };
   try {
-    const r = await runGap({
-      state,
-      plan: parsePlan(process.env.GN_GAP),
-      perRun: Number(process.env.GN_GAP_PER_RUN) || 0,
-      maxTotal: Number(process.env.GN_GAP_MAX_TOTAL) || 0,
-      ctx: gn,
-      memo,
-      today,
-      deadline: Date.now() + 3 * 60_000,
-      ask: async (url) => {
-        const res = await fetch(url, { headers: honestHeaders("rss"), redirect: "manual", signal: AbortSignal.timeout(20_000) });
-        if (res.status !== 200)
-          throw Object.assign(new Error(`Google HTTP ${res.status}`), { refused: res.status === 429 || res.status === 503 });
-        return res.text();
-      },
-      resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
-      post: (source, payload) =>
-        postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
-    });
-    console.log(gapLine(r, state));
+    const live = await spareLive({ ...common, plans: waveLeftovers });
+    const dropped = live.refused
+      ? { refused: true, calls: 0, sent: 0, left: 0, ran: false }
+      : await spareDropped({ ...common, record: gnDropped, perRun: spareCap });
+    spare = { refused: live.refused || dropped.refused, calls: dropped.calls };
+    console.log(spareLine(live, dropped));
   } catch (e) {
-    console.error(`gn-gap: ${e.name}`);
+    spare.refused = true;
+    console.error(`gn-spare: ${e.name}`);
   }
-  try {
-    saveGap(file, state);
-  } catch (e) {
-    console.error(`gn-gap.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.name}`);
+  if (process.env.GN_GAP && !spare.refused) {
+    const file = process.env.GN_GAP_FILE ?? "gn-gap.json";
+    const state = loadGap(file);
+    try {
+      const r = await runGap({
+        ...common,
+        state,
+        plan: parsePlan(process.env.GN_GAP),
+        perRun: spareCap - spare.calls,
+        maxTotal: Number(process.env.GN_GAP_MAX_TOTAL) || 0,
+        ask: async (url) => {
+          const res = await fetch(url, { headers: honestHeaders("rss"), redirect: "manual", signal: AbortSignal.timeout(20_000) });
+          if (res.status !== 200)
+            throw Object.assign(new Error(`Google HTTP ${res.status}`), { refused: res.status === 429 || res.status === 503 });
+          return res.text();
+        },
+      });
+      console.log(gapLine(r, state));
+    } catch (e) {
+      console.error(`gn-gap: ${e.name}`);
+    }
+    try {
+      saveGap(file, state);
+    } catch (e) {
+      console.error(`gn-gap.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.name}`);
+    }
   }
 }
 

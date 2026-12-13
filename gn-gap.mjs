@@ -151,6 +151,7 @@ export async function runGap({ state, plan, perRun, maxTotal, ctx, memo, today, 
     if (q.u || q.drop) continue;
     if (budget-- <= 0 || Date.now() > deadline) break;
     r.calls++;
+    ctx.budget--;
     try {
       const u = await resolve(q.l);
       if (!u) {

@@ -120,12 +120,16 @@ export function saveMemo(path, memo, today) {
  * ΤΕΛΕΥΤΑΙΑ ΣΤΗ ΣΕΙΡΑ, ΟΧΙ ΕΞΩ (χάρτης 7971, 13/12/2026). Στη Liberal.gr οι 55 από τους 100
  * τίτλους του Google είναι σελίδες ετικετών («ΠΡΟΫΠΟΛΟΓΙΣΜΟΣ»), που ο fetcher απορρίπτει αφού
  * έχουν ήδη ξοδέψει ανάλυση. 4 αληθινά άρθρα τον μήνα έχουν όμως τίτλο μόνο με κεφαλαία, άρα
- * δεν πετιούνται: αναλύονται μετά από όλα τα άλλα όλων των πηγών.
+ * δεν πετιούνται: αναλύονται μετά από όλα τα άλλα όλων των πηγών. Το ίδιο, για ΚΑΘΕ πηγή, ο
+ * άδειος τίτλος («- gavros.gr», χάρτης 7981: 19 από τα 28 της Gavros που βγήκαν χωρίς ανάλυση).
  */
 export const LATE_TITLE_SOURCES = new Set(["Liberal.gr"]);
 const TITLE = /<title>([\s\S]*?)<\/title>/i;
-export const isLateTitle = (source, title) =>
-  LATE_TITLE_SOURCES.has(source) && title !== "" && !/\p{Ll}/u.test(title.replace(/\s+-\s+[^-]*$/, ""));
+export const isLateTitle = (source, title) => {
+  if (!title) return false;
+  const bare = title.replace(/(?:^|\s+)-\s+[^-]*$/, "").trim();
+  return bare === "" || (LATE_TITLE_SOURCES.has(source) && !/\p{Ll}/u.test(bare));
+};
 
 /** Τα στοιχεία με σύνδεσμο Google, νεότερα πρώτα, με τη σειρά του Worker
  * (`newestFirstForCap`): σταθερή, ισοπαλία με τη σειρά του εγγράφου, χωρίς
@@ -220,7 +224,7 @@ export async function planPrimary({ source, xml, memo, today, known }) {
       return;
     }
     if (e) delete entries[key];
-    if (pos < RESOLVE_WINDOW) fresh.push({ link: it.link, key, ...(isLateTitle(source, it.title) ? { late: true } : {}) });
+    if (pos < RESOLVE_WINDOW) fresh.push({ link: it.link, key, title: it.title, at: it.t, ...(isLateTitle(source, it.title) ? { late: true } : {}) });
   });
 
   // Η D1 πρώτα: ό,τι έχει ήδη μπει κρατά τη διεύθυνση με την οποία μπήκε.
