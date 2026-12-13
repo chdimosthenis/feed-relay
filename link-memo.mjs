@@ -116,6 +116,17 @@ export function saveMemo(path, memo, today) {
   return { kept, pruned };
 }
 
+/**
+ * ΤΕΛΕΥΤΑΙΑ ΣΤΗ ΣΕΙΡΑ, ΟΧΙ ΕΞΩ (χάρτης 7971, 13/12/2026). Στη Liberal.gr οι 55 από τους 100
+ * τίτλους του Google είναι σελίδες ετικετών («ΠΡΟΫΠΟΛΟΓΙΣΜΟΣ»), που ο fetcher απορρίπτει αφού
+ * έχουν ήδη ξοδέψει ανάλυση. 4 αληθινά άρθρα τον μήνα έχουν όμως τίτλο μόνο με κεφαλαία, άρα
+ * δεν πετιούνται: αναλύονται μετά από όλα τα άλλα όλων των πηγών.
+ */
+export const LATE_TITLE_SOURCES = new Set(["Liberal.gr"]);
+const TITLE = /<title>([\s\S]*?)<\/title>/i;
+export const isLateTitle = (source, title) =>
+  LATE_TITLE_SOURCES.has(source) && title !== "" && !/\p{Ll}/u.test(title.replace(/\s+-\s+[^-]*$/, ""));
+
 /** Τα στοιχεία με σύνδεσμο Google, νεότερα πρώτα, με τη σειρά του Worker
  * (`newestFirstForCap`): σταθερή, ισοπαλία με τη σειρά του εγγράφου, χωρίς
  * ημερομηνία στο τέλος. */
@@ -126,7 +137,7 @@ export function primaryItems(xml) {
     if (!l || !GN_LINK.test(l[1])) continue;
     const d = block.match(PUBDATE);
     const t = d ? Date.parse(d[1].trim()) : NaN;
-    out.push({ link: l[1], t: Number.isFinite(t) ? t : -Infinity, i: out.length });
+    out.push({ link: l[1], t: Number.isFinite(t) ? t : -Infinity, i: out.length, title: (block.match(TITLE) ?? [])[1]?.trim() ?? "" });
   }
   return out.sort((a, b) => b.t - a.t || a.i - b.i);
 }
@@ -209,7 +220,7 @@ export async function planPrimary({ source, xml, memo, today, known }) {
       return;
     }
     if (e) delete entries[key];
-    if (pos < RESOLVE_WINDOW) fresh.push({ link: it.link, key });
+    if (pos < RESOLVE_WINDOW) fresh.push({ link: it.link, key, ...(isLateTitle(source, it.title) ? { late: true } : {}) });
   });
 
   // Η D1 πρώτα: ό,τι έχει ήδη μπει κρατά τη διεύθυνση με την οποία μπήκε.
@@ -253,8 +264,11 @@ export async function resolveFair(plans, ctx, resolve, concurrency = 4) {
   // Η σειρά των κλήσεων: γύρος 1 = το 1ο στοιχείο κάθε πηγής, γύρος 2 = το 2ο, …
   const order = [];
   const depth = Math.max(0, ...plans.map((p) => p.queue.length));
-  for (let k = 0; k < depth; k++) {
-    for (const p of plans) if (k < p.queue.length) order.push([p, p.queue[k]]);
+  for (const late of [false, true]) {
+    const part = plans.map((p) => [p, p.queue.filter((f) => Boolean(f.late) === late)]);
+    for (let k = 0; k < depth; k++) {
+      for (const [p, q] of part) if (k < q.length) order.push([p, q[k]]);
+    }
   }
   for (const p of plans) p.queue = [];
   let next = 0;

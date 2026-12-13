@@ -91,6 +91,7 @@ import {
 import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
+import { gapLine, loadGap, parsePlan, runGap, saveGap } from "./gn-gap.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -314,6 +315,10 @@ async function prepareOne(t) {
       ...t,
       kind: "rss",
       url: aggregatorUrl(t.referer),
+    }).catch((g) => {
+      // 7969: το run «πήρε 429/503» και όταν αρνήθηκε το ερώτημα μιας εφεδρικής.
+      if (g?.status === 429 || g?.status === 503) markRefused(gn);
+      throw g;
     });
     kind = "rss";
     viaFallback = true;
@@ -537,6 +542,42 @@ if (GN_MEASURE) {
     GN_MEASURE.write("gn-measure.json");
   } catch (e) {
     console.error(`Ζ5: gn-measure.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.message}`);
+  }
+}
+
+// Τα χαμένα των πέντε (gn-gap.mjs, χάρτης 7969): ΤΕΛΕΥΤΑΙΑ, με ό,τι περίσσεψε, πριν γραφτεί η
+// μνήμη συνδέσμων. Κενό `GN_GAP` = σβηστό. Σφάλμα εδώ δεν αγγίζει τη ζωντανή ύλη.
+if (!FAST && process.env.GN_GAP) {
+  const file = process.env.GN_GAP_FILE ?? "gn-gap.json";
+  const state = loadGap(file);
+  try {
+    const r = await runGap({
+      state,
+      plan: parsePlan(process.env.GN_GAP),
+      perRun: Number(process.env.GN_GAP_PER_RUN) || 0,
+      maxTotal: Number(process.env.GN_GAP_MAX_TOTAL) || 0,
+      ctx: gn,
+      memo,
+      today,
+      deadline: Date.now() + 3 * 60_000,
+      ask: async (url) => {
+        const res = await fetch(url, { headers: honestHeaders("rss"), redirect: "manual", signal: AbortSignal.timeout(20_000) });
+        if (res.status !== 200)
+          throw Object.assign(new Error(`Google HTTP ${res.status}`), { refused: res.status === 429 || res.status === 503 });
+        return res.text();
+      },
+      resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
+      post: (source, payload) =>
+        postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
+    });
+    console.log(gapLine(r, state));
+  } catch (e) {
+    console.error(`gn-gap: ${e.name}`);
+  }
+  try {
+    saveGap(file, state);
+  } catch (e) {
+    console.error(`gn-gap.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.name}`);
   }
 }
 

@@ -53,6 +53,13 @@ jobs:
           path: gn-dropped.json
           key: gn-dropped-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gn-dropped-
+      # Χάρτης 7969 (gn-gap.mjs): τα χαμένα των πέντε, ΔΙΚΗ τους κρυφή μνήμη.
+      - name: Restore the gap record
+        uses: actions/cache/restore@v4
+        with:
+          path: gn-gap.json
+          key: gn-gap-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gn-gap-
       # Ενας έλεγχος που δεν τρέχει δεν πιστοποιεί τίποτα. Τρέχει ΠΡΙΝ την
       # αναμετάδοση ώστε το κόκκινο να φαίνεται στο ίδιο log, αλλά ΔΕΝ την
       # φράζει: ο κανόνας του αναμεταδότη είναι «ποτέ δεν χάνεται άρθρο», και
@@ -82,6 +89,11 @@ jobs:
           # στο timeout των 12′ (run ≈40 s). Επαναφορά χωρίς revert: GN_WAVES "1".
           GN_WAVES: "4"
           GN_WAVE_PAUSE_MS: "20000"
+          # Χάρτης 7969: τα χαμένα, μόνο στο τέλος run χωρίς 429/503. ΔΟΚΙΜΗ: ως 20 άρθρα
+          # της Liberal για τις 11/12. Επαναφορά χωρίς revert: GN_GAP "".
+          GN_GAP: "Liberal.gr|2026-12-11"
+          GN_GAP_PER_RUN: "20"
+          GN_GAP_MAX_TOTAL: "20"
           RELAY_MEASURE_GN: ${{ inputs.measure_gn && '1' || '' }}
         run: node relay.mjs
       # Ζ5: το αποτέλεσμα της σύγκρισης, μόνο όταν γράφτηκε (run με measure_gn).
@@ -106,3 +118,9 @@ jobs:
         with:
           path: gn-dropped.json
           key: gn-dropped-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the gap record
+        if: always() && hashFiles('gn-gap.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: gn-gap.json
+          key: gn-gap-${{ github.run_id }}-${{ github.run_attempt }}
