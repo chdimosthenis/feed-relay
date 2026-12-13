@@ -18,6 +18,13 @@ const MAX_BODY = 600_000;
 const REFUSAL = new Set([401, 403, 429, 503]);
 const BOT_WALL = /_Incapsula_|captcha-delivery\.com|<title>\s*(Attention Required|Access denied|Verifying)/i;
 
+/** Επιφύλαξη εξόρυξης κειμένου (TDMRep) ή «noai», σε κεφαλίδα ή meta: ΣΤΑΣΗ, το κρίνει ο χάρτης (8005). */
+export const reservesTdm = (headers, body) =>
+  headers.get("tdm-reservation")?.trim() === "1" ||
+  /\bnoai\b/i.test(headers.get("x-robots-tag") ?? "") ||
+  (body.slice(0, 200_000).match(/<meta\b[^>]*>/gi) ?? []).some(
+    (m) => (/tdm-reservation/i.test(m) && /content=["']?1\b/i.test(m)) || (/name=["']?robots/i.test(m) && /\bnoai\b/i.test(m)),
+  );
 export const urlHash = (u) => createHash("sha1").update(u).digest("hex").slice(0, 10);
 const locs = (xml, tag) =>
   [...xml.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi"))].map((m) => ({
@@ -55,6 +62,7 @@ export function makeAsker({ max, host = HOST, fetchImpl = fetch, sleep = (ms) =>
       const body = (await r.text()).slice(0, kind === "html" ? MAX_BODY : 20_000_000);
       if (REFUSAL.has(r.status)) st.stopped = `άρνηση HTTP ${r.status}`;
       else if (isChallenge(r.headers.get("cf-mitigated"), body) || BOT_WALL.test(body.slice(0, 4096))) st.stopped = "δοκιμασία bot";
+      else if (reservesTdm(r.headers, body)) st.stopped = "επιφύλαξη TDM/AI";
       return st.stopped || r.status !== 200 ? null : body;
     } catch (e) {
       st.stopped = `δίκτυο: ${e.name}`;

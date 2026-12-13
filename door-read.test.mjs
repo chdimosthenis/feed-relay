@@ -37,7 +37,9 @@ test("μήνας 1 δεν πιάνει τους 10, 11, 12", () => {
 });
 
 for (const [name, v] of [["403", [403, "no"]], ["429", [429, ""]], ["503", [503, ""]], ["401", [401, ""]],
-  ["δοκιμασία Cloudflare σε 200", [200, "<html><title>Just a moment...</title>"]], ["κεφαλίδα cf-mitigated", [200, "x", { "cf-mitigated": "challenge" }]]])
+  ["δοκιμασία Cloudflare σε 200", [200, "<html><title>Just a moment...</title>"]], ["κεφαλίδα cf-mitigated", [200, "x", { "cf-mitigated": "challenge" }]],
+  ["κεφαλίδα tdm-reservation", [200, "x", { "tdm-reservation": "1" }]], ["meta tdm-reservation", [200, '<meta name="tdm-reservation" content="1">']],
+  ["meta noai", [200, '<meta name="robots" content="index, noai">']]])
   test(`ΣΤΑΣΗ στην πρώτη άρνηση: ${name}`, async () => {
     const seen = [];
     const a = ask({ [`${B}/s.xml`]: [200, child(`${B}/1/`, `${B}/2/`, `${B}/3/`)], [`${B}/1/`]: [200, "<html>ok"], [`${B}/2/`]: v, [`${B}/3/`]: [200, "<html>ok"] }, 50, seen);
@@ -87,4 +89,10 @@ test("φάση 1 με γνωστό παιδί: ένα αίτημα, ούτε rob
   const r = await runList({ months: [], known: [`${B}/sm19.xml`], asker: a });
   assert.equal(r.urls.length, 2);
   assert.deepEqual(seen.map((s) => s.url), [`${B}/sm19.xml`]);
+});
+
+test("κοινή σελίδα με robots index,follow και tdm 0 δεν σταματά", async () => {
+  const a = ask({ [`${B}/1/`]: [200, '<meta name="robots" content="index, follow"><meta name="tdm-reservation" content="0">'] });
+  assert.ok(await a.ask(`${B}/1/`, "html"));
+  assert.equal(a.st.stopped, null);
 });
