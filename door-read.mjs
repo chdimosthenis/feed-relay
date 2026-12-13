@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { honestHeaders, isChallenge } from "./honest-headers.mjs";
 
-/** Ο ΜΟΝΟΣ host που επιτρέπεται. Νέα πηγή = νέο commit με γραμμή χάρτη. */
+/** Ο host που διαβάζεται. ⛔ Η Athinorama αρνήθηκε (403, 13/12 22:31Z): ΜΗΝ ξανατρέξεις με αυτόν. */
 export const HOST = "www.athinorama.gr";
 export const MAX_REQUESTS = { list: 5, pages: 50 };
 export const PAUSE_MS = 2_500;
@@ -35,11 +35,11 @@ export const childrenOf = (index, months) =>
     }),
   );
 
-export function makeAsker({ max, fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pause = PAUSE_MS }) {
+export function makeAsker({ max, host = HOST, fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pause = PAUSE_MS }) {
   const st = { requests: 0, codes: {}, stopped: null };
   const ask = async (url, kind) => {
     if (st.stopped) return null;
-    if (new URL(url).hostname !== HOST || new URL(url).protocol !== "https:") {
+    if (new URL(url).hostname !== host || new URL(url).protocol !== "https:") {
       st.codes.foreign = (st.codes.foreign ?? 0) + 1;
       return null;
     }
