@@ -1,31 +1,28 @@
 name: probe
 
-# ⛔ ΜΟΝΟ ΣΤΟΝ ΚΛΑΔΟ line-3/gap-measure (χάρτης GO 7963). ΔΕΝ ΜΠΑΙΝΕΙ ΣΤΟ main: εκεί το
-# probe.yml μένει όπως είναι. Μέτρηση κενού σε δημόσια ευρετήρια, κανένα αίτημα σε εκδότη.
+# ⛔ ΜΟΝΟ ΣΤΟΝ ΚΛΑΔΟ line-3/night-measure (χάρτης 7986). ΔΕΝ ΜΠΑΙΝΕΙ ΣΤΟ main.
 on:
   workflow_dispatch:
     inputs:
-      domain: { required: true, type: string }
-      days: { required: true, type: string }
-      from: { required: true, type: string }
-      to: { required: true, type: string }
+      mode: { required: true, type: string }
+      list: { required: true, type: string }
+      day: { required: false, type: string, default: "" }
+      pubkey: { required: true, type: string }
 
 permissions:
   contents: read
 
 jobs:
-  gap:
+  measure:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: node --test gap-measure.test.mjs
       - env:
-          DOMAIN: ${{ inputs.domain }}
-          DAYS: ${{ inputs.days }}
-          FROM: ${{ inputs.from }}
-          TO: ${{ inputs.to }}
-        run: node gap-measure.mjs
+          MODE: ${{ inputs.mode }}
+          LIST: ${{ inputs.list }}
+          DAY: ${{ inputs.day }}
+          PUBKEY: ${{ inputs.pubkey }}
+        run: node night-measure.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('gap-measure.json') != ''
-        with: { name: gap-measure, path: gap-measure.json, retention-days: 1 }
+        with: { name: night-enc, path: out.bin, retention-days: 1 }
