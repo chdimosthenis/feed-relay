@@ -55,6 +55,9 @@ test("άκυρη διεύθυνση, σύνδεσμος Google και άγνωσ
 test("τίτλοι ετικέτας κόβονται μόνο στη δική τους πηγή", () => {
   assert.equal(isNotArticleTitle("WomenOnly", "#PILATES ΘΕΡΜΙΔΕΣ - WomenOnly"), true);
   assert.equal(isNotArticleTitle("Kathimerini Cyprus", "#PoliticsBlog Αβέρωφ, ΑΚΕΛ"), false);
+  assert.equal(isNotArticleTitle("Sportdog", "Euro 2027: Ειδήσεις, Αποτελέσματα &amp; Αγώνες - Sportdog"), true);
+  assert.equal(isNotArticleTitle("Sportdog", "Euro 2027: Ειδήσεις, Αποτελέσματα & Αγώνες"), true);
+  assert.equal(isNotArticleTitle("Sportdog", "Euro 2027: Τα αποτελέσματα και οι αγώνες"), false);
   assert.equal(isNotArticleTitle("Energypress", "Ετικέτες | αγωγοί - energypress.gr"), true);
   assert.equal(isNotArticleTitle("Γεγονότα", "Εκδηλώσεις - Γεγονότα"), true);
   assert.equal(isNotArticleTitle("Γεγονότα", "Εκδηλώσεις για το Πολυτεχνείο"), false);

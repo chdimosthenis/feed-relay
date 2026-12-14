@@ -22,6 +22,7 @@ export const RULES = {
   "Taxheaven": { path: /^\/(forum|acforum|calendar|jobs|tag|nomothesia|fullpack|attachment)(\/|$)/i },
   "Κοινή Γνώμη Σύρου": { path: /^\/(tags|topic-categories)\/|^\/newsroom\/(all\/|[^/]+\/all\/?$)/i, query: /^page=\d/, title: /^by topic and area/ },
   "WomenOnly": { path: /^\/(show|latest)\/(tag|author)\//i, query: /^start=\d/, title: /^#/ },
+  "Sportdog": { title: /: Ειδήσεις, Αποτελέσματα &(amp;)? Αγώνες/ },
   "Drive": { path: TAG },
   "Athinorama": { path: /^\/(tags|contributors|theatre\/guide|cinema\/moviearchive|tv\/programma)\/|\/(halls|place)\//i, query: /^page=\d+&iscroll/, title: /^Ειδήσεις με θέμα / },
   "Autotriti": { path: /^\/(epaggelmaties|newcars|data\/newcars|bestbuy)\//i },
