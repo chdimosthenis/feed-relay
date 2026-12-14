@@ -11,6 +11,7 @@ for (const f of ["gn-dropped.json", "gn-links.json"]) {
     out.pending = j.pending;
   } else {
     // Ποια από αυτά αναλύθηκαν ΜΕΤΑ: μόνο τα κλειδιά τους.
+    out.own = j.own ?? {}; // χάρτης 8091: αποτυπώματα τίτλων της ροής του εκδότη, για έλεγχο στη D1
     out.resolved = {};
     for (const [s, e] of Object.entries(out.dropped))
       out.resolved[s] = Object.fromEntries(Object.keys(e).filter((k) => j.t[s]?.[k]).map((k) => [k, j.t[s][k][0]]));
