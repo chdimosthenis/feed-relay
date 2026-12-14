@@ -388,7 +388,7 @@ test("ΑΡΝΗΣΗ: 429 και 503 πετούν σφάλμα με refused· 404 
   }
 });
 
-test("ΕΦΕΔΡΙΚΗ (Ε6): η άρνηση μετριέται, δεν σταματά τις αναλύσεις, και ό,τι δεν λύθηκε ΔΕΝ φεύγει με Google", async () => {
+test("ΕΦΕΔΡΙΚΗ (Ε6): η άρνηση μετριέται και ό,τι δεν λύθηκε ΔΕΝ φεύγει με Google", async () => {
   const orig = globalThis.fetch;
   let fetches = 0;
   try {
@@ -404,7 +404,7 @@ test("ΕΦΕΔΡΙΚΗ (Ε6): η άρνηση μετριέται, δεν στα�
     assert.equal(r.resolved, 0);
     assert.equal(r.refused, 2);
     assert.equal(told, 2);
-    // Η εφεδρική ΔΕΝ σταματά: ρώτησε και τις δύο, όπως πριν.
+    // Και οι δύο ήταν ήδη στον αέρα (RESOLVE_CONCURRENCY)· η στάση: fallback-stop.test.mjs (8063).
     assert.equal(fetches, 2);
   } finally {
     globalThis.fetch = orig;

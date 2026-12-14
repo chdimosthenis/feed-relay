@@ -282,6 +282,9 @@ async function fetchPrimary(t) {
   return items >= GN_FULL_ANSWER ? fetchPayload(t) : wide;
 }
 
+/** Τι άφησε πίσω η στάση της Google στις εφεδρικές, για το log (χάρτης 8063). */
+const fallbackStop = { sources: [], waiting: 0 };
+
 async function prepareOne(t) {
   let kind = t.kind;
   // ⚠ THIS FLAG USED TO BE DERIVED AND WAS WRONG FOR MOST OF THE ROSTER.
@@ -318,13 +321,24 @@ async function prepareOne(t) {
         `${e.message} → ο Worker είπε ${routing.then}: ${routing.reason}`,
       );
     }
+    // ⛔ Χάρτης 8063: μετά τη στάση ούτε ερώτημα ροής. Η πηγή μένει με τη ΔΙΚΗ ΤΗΣ άρνηση
+    // (ο Worker την έγραψε ήδη στο askRouting, χωρίς να αγγίξει τη σειρά αποτυχιών) και το
+    // επόμενο run την ξαναρωτά. Δεν στέλνεται άδειο φορτίο.
+    if (gn.refused) {
+      fallbackStop.sources.push(t.source);
+      throw new Error(`${e.message} → η Google είναι σε στάση, η εφεδρική δεν ρωτήθηκε`);
+    }
     payload = await fetchPayload({
       ...t,
       kind: "rss",
       url: aggregatorUrl(t.referer),
     }).catch((g) => {
       // 7969: το run «πήρε 429/503» και όταν αρνήθηκε το ερώτημα μιας εφεδρικής.
-      if (g?.status === 429 || g?.status === 503) markRefused(gn);
+      if (g?.status === 429 || g?.status === 503) {
+        markRefused(gn);
+        fallbackStop.sources.push(t.source);
+        throw new Error(`${e.message} → η Google αρνήθηκε και την εφεδρική (${g.status})`);
+      }
       throw g;
     });
     kind = "rss";
@@ -335,11 +349,14 @@ async function prepareOne(t) {
     // εφεδρική: αλλιώς ό,τι κράτησε τον σύνδεσμο του Google θα αναλυόταν εδώ
     // και θα έμπαινε δεύτερη φορά.
     if (!isGoogleNewsPrimary(t)) {
+      let nothing = null;
       try {
-        const r = await resolveAggregatorLinks(payload, RESOLVE_HEADERS, () =>
-          markRefused(gn),
-        );
+        const r = await resolveAggregatorLinks(payload, RESOLVE_HEADERS, () => markRefused(gn), undefined, () => gn.refused);
         payload = r.xml;
+        if (r.refused + r.notAsked > 0) {
+          fallbackStop.waiting += r.refused + r.notAsked;
+          if (r.resolved === 0) nothing = r.total;
+        }
         // ⚠ ΛΕΓΕΤΑΙ ΔΥΝΑΤΑ, ΚΑΙ ΤΟ ΝΟΥΜΕΡΟ ΕΙΝΑΙ ΚΛΑΣΜΑ. Μια σιωπηλή πτώση στο
         // 0/25 σημαίνει ότι το Google άλλαξε σελίδα, και είναι η μόνη ένδειξη
         // που θα υπάρξει — δεν σπάει τίποτα, απλώς σταματά να διορθώνει.
@@ -347,11 +364,14 @@ async function prepareOne(t) {
           `, διευθύνσεις ${r.resolved}/${r.total}` +
           (r.dropped > 0 ? ` (+${r.dropped} πάνω από την οροφή, ΑΜΕΤΡΗΤΕΣ)` : "") +
           (r.refused > 0 ? `, άρνηση Google ×${r.refused}` : "") +
+          (r.notAsked > 0 ? `, ${r.notAsked} μετά τη στάση` : "") +
           (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "");
       } catch {
         payload = holdUnresolved(payload, {}).xml;
         resolvedNote = ", ανάλυση ΑΠΕΤΥΧΕ: τα στοιχεία Google σε αναμονή";
       }
+      if (nothing !== null)
+        throw new Error(`${e.message} → στάση της Google πριν λυθεί κάτι, ${nothing} σε αναμονή`);
     }
   }
   return { t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote };
@@ -653,6 +673,12 @@ console.log(
     ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, κυκλικά, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,
 );
+if (gn.refused)
+  console.log(
+    `Google News εφεδρικές μετά τη στάση: χωρίς απάντηση ${fallbackStop.sources.length} πηγές` +
+      (fallbackStop.sources.length ? ` (${fallbackStop.sources.join(", ")})` : "") +
+      `, ${fallbackStop.waiting} διευθύνσεις σε αναμονή για το επόμενο run`,
+  );
 console.log(
   `μνήμη συνδέσμων: ${memoFound ? `φορτώθηκαν ${memoLoaded}` : "ΔΕΝ ΒΡΕΘΗΚΕ (κρίνει η D1)"} · ${memoNote}`,
 );

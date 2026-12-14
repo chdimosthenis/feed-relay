@@ -189,14 +189,18 @@ export function aggregatorLinksNewestFirst(xml) {
  * Στοιχεία χωρίς σύνδεσμο Google δεν αγγίζονται. Ο Worker ΔΕΝ μετρά άδειο φορτίο
  * εφεδρικής ως αποτυχία (`relayFeedIsEmpty` απαιτεί !viaFallback).
  *
- * ⚠ Η ΕΦΕΔΡΙΚΗ ΔΕΝ ΣΤΑΜΑΤΑ ΣΤΗΝ ΑΡΝΗΣΗ (3236 αφορά μόνο τους κύριους στόχους).
- * Η άρνηση μετριέται και περνά στο `onRefused`, ώστε να σταματήσουν οι αναλύσεις
- * των κύριων στόχων (`link-memo.mjs`). `resolve` αντικαθίσταται μόνο στα τεστ. */
+ * ⛔ Η ΣΤΑΣΗ ΙΣΧΥΕΙ ΚΑΙ ΕΔΩ (χάρτης 8063, 14/12/2026). Ως τότε η εφεδρική συνέχιζε μετά
+ * την άρνηση: στις 10:01Z, με στάση από τις 10:01:33Z, έγιναν άλλες 44 απόπειρες. Τώρα η
+ * πρώτη άρνηση σταματά και σηκώνει τη στάση του run (`onRefused`), και στάση που ήρθε από
+ * αλλού (`isStopped`) σταματά κι εδώ. Ό,τι λύθηκε φεύγει· `notAsked` = όσα δεν ρωτήθηκαν.
+ * Τα αιτήματα που είναι ήδη στον αέρα (ως RESOLVE_CONCURRENCY) τελειώνουν.
+ * `resolve` αντικαθίσταται μόνο στα τεστ. */
 export async function resolveAggregatorLinks(
   xml,
   identityHeaders,
   onRefused = () => {},
   resolve = (g) => resolveGoogleNewsUrl(g, identityHeaders),
+  isStopped = () => false,
 ) {
   const all = aggregatorLinksNewestFirst(xml);
   // ⛔ Η ΠΕΡΙΚΟΠΗ ΛΕΓΕΤΑΙ, ΔΕΝ ΣΙΩΠΑ. Μετρημένο: ένα ερώτημα συλλέκτη γυρίζει
@@ -209,13 +213,14 @@ export async function resolveAggregatorLinks(
   // `aggregatorLinksNewestFirst` από πάνω για το γιατί και για την οπισθοδρόμηση.
   const uniq = all.slice(0, RESOLVE_CAP);
   const dropped = all.length - uniq.length;
-  if (uniq.length === 0) return { xml, total: 0, resolved: 0, dropped: 0, refused: 0, held: 0 };
+  if (uniq.length === 0) return { xml, total: 0, resolved: 0, dropped: 0, refused: 0, notAsked: 0, held: 0 };
   const map = new Map();
   const queue = [...uniq];
   let refused = 0;
   await Promise.all(
     Array.from({ length: Math.min(RESOLVE_CONCURRENCY, queue.length) }, async () => {
       for (;;) {
+        if (refused > 0 || isStopped()) return;
         const g = queue.shift();
         if (!g) return;
         try {
@@ -245,7 +250,7 @@ export async function resolveAggregatorLinks(
     for (const g of new Set(links)) if (map.has(g)) b = b.split(g).join(escapeXml(map.get(g)));
     return b;
   });
-  return { xml: out, total: uniq.length, resolved: map.size, dropped, refused, held };
+  return { xml: out, total: uniq.length, resolved: map.size, dropped, refused, notAsked: queue.length, held };
 }
 
 const ITEM_LINK = /<link>\s*([\s\S]*?)\s*<\/link>/i;
