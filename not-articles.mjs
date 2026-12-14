@@ -18,7 +18,7 @@ const CATEGORY = /^\/category\//i;
 
 /** `path` πάνω στο μονοπάτι, `query` πάνω στο ερώτημα, `title` στην αρχή του τίτλου. Αρκεί ένα. */
 export const RULES = {
-  "Insomnia": { path: /^\/(classifieds|forums|profile)\//i },
+  "Insomnia": { path: /^\/(classifieds|forums|profile)\//i, title: /^\s*\d*\s*-\s*Insomnia\.gr\s*$|^\S+ - Insomnia\.gr - Insomnia\.gr$/i },
   "Taxheaven": { path: /^\/(forum|acforum|calendar|jobs|tag|nomothesia|fullpack|attachment)(\/|$)/i },
   "Κοινή Γνώμη Σύρου": { path: /^\/(tags|topic-categories)\/|^\/newsroom\/(all\/|[^/]+\/all\/?$)/i, query: /^page=\d/, title: /^by topic and area/ },
   "WomenOnly": { path: /^\/(show|latest)\/(tag|author)\//i, query: /^start=\d/, title: /^#/ },
