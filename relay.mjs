@@ -88,6 +88,7 @@ import {
   saveMemo,
 } from "./link-memo.mjs";
 import { homeToRss } from "./home-rss.mjs";
+import { dropOwn, pruneOwn, purgeOwn, rememberOwn } from "./own-titles.mjs";
 import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
@@ -394,11 +395,11 @@ async function prepareOne(t) {
   return { t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote };
 }
 
-async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote, skipped = 0 }) {
+async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote, skipped = 0, own = 0 }) {
   // Χάρτης 8028 (not-articles.mjs): ό,τι ήρθε από το Google (κύριος στόχος, εφεδρική, περίσσευμα
   // χωρίς δικό του url) και δεν είναι άρθρο ΔΕΝ φεύγει. Η ροή του ίδιου του εκδότη δεν αγγίζεται.
   if (viaFallback || !t.url || isGoogleNewsPrimary(t)) {
-    const f = forPost(t.source, payload, skipped);
+    const f = forPost(t.source, payload, skipped + own);
     payload = f.xml;
     if (f.dropped > 0) resolvedNote = `${resolvedNote ?? ""}, ${f.dropped} όχι άρθρα`;
     if (!f.send) return { bytes: 0, kind, viaFallback, resolvedNote: `${resolvedNote ?? ""}, τίποτα για αποστολή` };
@@ -425,7 +426,11 @@ async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMe
 // Οι στόχοι εκδότη: φέρε και στείλε. `null` = αρνήθηκε, και περιμένει το κύμα 1.
 async function relayOne(t) {
   const p = await prepareOne(t);
-  return p && postOne(p);
+  if (!p) return null;
+  const r = await postOne(p);
+  // Χάρτης 8087: ό,τι μόλις έφυγε από τη ροή του δεν θα ξαναλυθεί ως εφεδρική (own-titles.mjs).
+  if (!FAST) rememberOwn(memo, t.source, p.kind, p.payload);
+  return r;
 }
 
 /**
@@ -438,6 +443,7 @@ async function relayOne(t) {
  * κανένα επιπλέον αίτημα· καμία χωρητικότητα δεν μένει αχρησιμοποίητη.
  */
 const waveLeftovers = [];
+let ownSkipped = 0;
 async function relayPrimaries(primaries, log) {
   const preps = await runPool(primaries, CONCURRENCY, async (t) => {
     try {
@@ -452,8 +458,11 @@ async function relayPrimaries(primaries, log) {
     try {
       // Πριν από την ανάλυση: ετικέτες και κατάλογοι δεν ξοδεύουν ταβάνι ούτε θέση στα 25.
       const pre = dropByTitleOrMemo(p.t.source, p.payload, memo.t[p.t.source]);
+      const have = dropOwn(memo, p.t.source, pre.xml);
+      p.own = have.own;
+      ownSkipped += have.own;
       p.skipped = pre.dropped;
-      p.payload = pre.xml;
+      p.payload = have.xml;
       p.plan = await planPrimary({ source: p.t.source, xml: p.payload, memo, today, known: knownLinks });
     } catch (e) {
       p.planError = e;
@@ -502,6 +511,7 @@ async function relayPrimaries(primaries, log) {
         (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
         (r.recheckGone > 0 ? `, ${r.recheckGone} «G» χάθηκαν από τη D1 (2Α)` : "") +
         (r.cold ? ", πρώτη φορά στη μνήμη" : "");
+    if (p.own > 0) p.resolvedNote += `, ${p.own} τα έχουμε από τη ροή του εκδότη`;
     if (p.skipped > 0) p.resolvedNote += `, ${p.skipped} όχι άρθρα πριν από την ανάλυση`;
   }
   await runPool(live, CONCURRENCY, async (p) => {
@@ -570,6 +580,9 @@ async function worker() {
 await Promise.all(
   Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker),
 );
+
+// Πριν ρωτηθεί η Google: ό,τι περίμενε και στο μεταξύ ήρθε από τον ίδιο τον εκδότη, δεν περιμένει πια.
+const ownPurged = FAST ? 0 : purgeOwn(memo, gnDropped);
 
 // Χάρτης 7405/7406: τα κύματα (gn-waves.mjs). `GN_WAVES=1` = η παλιά σειρά.
 const GN_WAVES = parseWaves(process.env.GN_WAVES);
@@ -701,6 +714,7 @@ if (!FAST) {
   }
 }
 let memoNote;
+pruneOwn(memo, Date.now());
 try {
   const s = saveMemo(GN_LINKS_FILE, memo, today);
   memoNote = `γράφτηκαν ${s.kept} σε ${Object.keys(memo.t).length} στόχους (σβήστηκαν ${s.pruned})`;
@@ -722,6 +736,11 @@ if (refusedPublishers.size > 0)
   console.log(
     `Google News εφεδρικές: ${refusedPublishers.size} εκδότες αρνήθηκαν (${[...refusedPublishers.keys()].join(", ")})` +
       (fallbackStop.length ? ` · έμειναν χωρίς τίποτα ${fallbackStop.length} (${fallbackStop.join(", ")})` : ""),
+  );
+if (!FAST)
+  console.log(
+    `Google News, τα έχουμε από τη ροή του εκδότη: ${ownSkipped} στις ροές, ${ownPurged} στην ουρά · ` +
+      `αποτυπώματα ${Object.values(memo.own ?? {}).reduce((n, e) => n + Object.keys(e).length, 0)}`,
   );
 console.log(
   `Google News επαναλήψεις μετά από άρνηση: 7 ημέρες → 1 ημέρα ${gnAgain.narrow} (απάντησαν ${gnAgain.narrowOk}) · ` +

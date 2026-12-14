@@ -16,11 +16,11 @@ import { memoKey } from "./link-memo.mjs";
 const NOW = Date.now();
 const gn = (id) => `https://news.google.com/rss/articles/${id}?oc=5`;
 const pub = (i) => `https://www.businessnews.gr/article/${i}/titlos`;
-const FEED = `<rss><channel>${Array.from({ length: 30 }, (_, i) => `<item><title>Ένας τίτλος ${i}</title><link>${gn(`I${i}`)}</link><pubDate>${new Date(NOW - i * 60_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+const FEED = `<rss><channel>${Array.from({ length: 30 }, (_, i) => `<item><title>Ένας μεγάλος τίτλος ${i}</title><link>${gn(`I${i}`)}</link><pubDate>${new Date(NOW - i * 60_000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
 const OWN = `<rss><channel><item><title>Δικό του</title><link>https://ekdotis.gr/1</link><pubDate>${new Date(NOW).toUTCString()}</pubDate></item></channel></rss>`;
 
 /** `refuse` = ποιοι εκδότες δίνουν 403 (regex στο url). `search` = πηγαίος κώδικας u → Response. */
-function run({ refuse, search, only = "", memo = null }) {
+function run({ refuse, search, only = "", memo = null, own = OWN }) {
   const dir = mkdtempSync(join(tmpdir(), "fallback-stop-"));
   try {
     const log = join(dir, "calls.json");
@@ -29,7 +29,7 @@ function run({ refuse, search, only = "", memo = null }) {
     writeFileSync(
       stub,
       `import { writeFileSync } from "node:fs";
-const calls = []; const FEED = ${JSON.stringify(FEED)}; const OWN = ${JSON.stringify(OWN)};
+const calls = []; const FEED = ${JSON.stringify(FEED)}; const OWN = ${JSON.stringify(own)};
 const no = (s) => new Response("", { status: s });
 const search = ${search};
 process.on("exit", () => writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls)));
@@ -53,12 +53,14 @@ globalThis.fetch = async (u, o) => {
       env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, FETCHER_URL: "http://worker.test", FETCHER_SECRET: "x", RELAY_ONLY: only, GN_WAVE_PAUSE_MS: "0" },
     });
     let dropped = null;
+    let memory = null;
     try {
+      memory = JSON.parse(readFileSync(join(dir, "gn-links.json"), "utf8"));
       dropped = JSON.parse(readFileSync(join(dir, "gn-dropped.json"), "utf8"));
     } catch {
       // η γρήγορη λωρίδα δεν το γράφει
     }
-    return { out: r.stdout + r.stderr, calls: JSON.parse(readFileSync(log, "utf8")), dropped, status: r.status };
+    return { out: r.stdout + r.stderr, calls: JSON.parse(readFileSync(log, "utf8")), dropped, memory, status: r.status };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -137,4 +139,17 @@ test("relay.mjs: φάση Google σε try μετά τους εκδότες, κα
   assert.match(s, /try \{\n  const waves = await runWaves\(/);
   assert.match(s, /if \(!FAST && !googleBroke\) \{\n  const spareCap/);
   assert.match(s, /viaFallback: Boolean\(r\), refusalStatus: r\?\.status/);
+});
+
+test("BusinessNews (χάρτης 8087): ό,τι έστειλε η δική της ροή δεν ξαναλύνεται στην επόμενη εφεδρική, και φεύγει από την ουρά", () => {
+  // Run 1: ο εκδότης απαντά με τα ίδια 30 άρθρα, με δικές του διευθύνσεις.
+  const own = FEED.replace(/https:\/\/news\.google\.com\/rss\/articles\/I(\d+)\?oc=5/g, "https://www.businessnews.gr/article/$1/titlos");
+  const one = run({ refuse: "/$^/", search: "() => no(429)", own });
+  assert.equal(Object.keys(one.memory.own.BusinessNews).length, 25);
+  // Run 2: αρνείται. Η Google δίνει τα ίδια 30: τα 25 τα έχουμε, ρωτιούνται μόνο τα άλλα 5.
+  const google = FEED.replace(/<\/title>/g, " - BusinessNews.gr</title>");
+  const two = run({ refuse: BN, memo: one.memory, search: `(u) => ${BN}.test(decodeURIComponent(u)) ? new Response(${JSON.stringify(google)}) : new Response("<rss><channel></channel></rss>")` });
+  assert.equal(of(two, "resolve").length, 5, two.out);
+  assert.match(two.out, /τα έχουμε από τη ροή του εκδότη: 25 στις ροές, 0 στην ουρά/);
+  assert.doesNotMatch(two.out, /Ένας μεγάλος τίτλος/);
 });
