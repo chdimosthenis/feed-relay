@@ -108,3 +108,9 @@ test("το relay.mjs φιλτράρει και πριν από την ανάλυ
   const cut = src.indexOf("forPost(t.source", post);
   assert.ok(cut > post && cut < src.indexOf("/ingest-external`", post), "μέσα στην postOne, πριν από το αίτημα");
 });
+
+test("Insomnia: σελίδες χωρίς τίτλο, με σκέτο αριθμό ή προφίλ χρήστη (14/12, 21 από τα 23 που περίμεναν)", () => {
+  for (const t of ["- Insomnia.gr", " - Insomnia.gr", "9 - Insomnia.gr", "0 - Insomnia.gr", "padelis100 - Insomnia.gr - Insomnia.gr"]) assert.equal(isNotArticleTitle("Insomnia", t), true, t);
+  for (const t of ["Ξανά αποκλεισμοί κατά λάθος στο Xbox, αυτή τη φορά για ένα achievement του GTA 6 - Insomnia.gr", "2026 - Insomnia.gr: ο απολογισμός - Insomnia.gr", "Android 18 - Insomnia.gr", ""]) assert.equal(isNotArticleTitle("Insomnia", t), false, t);
+  assert.equal(isNotArticleTitle("Gavros", "- gavros.gr"), false);
+});
