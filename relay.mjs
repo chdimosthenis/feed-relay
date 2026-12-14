@@ -93,6 +93,7 @@ import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
 import { gapLine, loadGap, parsePlan, runGap, saveGap } from "./gn-gap.mjs";
 import { spareDropped, spareLine, spareLive } from "./gn-spare.mjs";
+import { dropByTitleOrMemo, forPost } from "./not-articles.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
 
@@ -351,7 +352,15 @@ async function prepareOne(t) {
   return { t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote };
 }
 
-async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote }) {
+async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote, skipped = 0 }) {
+  // Χάρτης 8028 (not-articles.mjs): ό,τι ήρθε από το Google (κύριος στόχος, εφεδρική, περίσσευμα
+  // χωρίς δικό του url) και δεν είναι άρθρο ΔΕΝ φεύγει. Η ροή του ίδιου του εκδότη δεν αγγίζεται.
+  if (viaFallback || !t.url || isGoogleNewsPrimary(t)) {
+    const f = forPost(t.source, payload, skipped);
+    payload = f.xml;
+    if (f.dropped > 0) resolvedNote = `${resolvedNote ?? ""}, ${f.dropped} όχι άρθρα`;
+    if (!f.send) return { bytes: 0, kind, viaFallback, resolvedNote: `${resolvedNote ?? ""}, τίποτα για αποστολή` };
+  }
   const post = await fetch(`${FETCHER_URL}/ingest-external`, {
     method: "POST",
     headers: {
@@ -398,6 +407,10 @@ async function relayPrimaries(primaries, log) {
   const live = preps.filter(Boolean);
   await runPool(live, CONCURRENCY, async (p) => {
     try {
+      // Πριν από την ανάλυση: ετικέτες και κατάλογοι δεν ξοδεύουν ταβάνι ούτε θέση στα 25.
+      const pre = dropByTitleOrMemo(p.t.source, p.payload, memo.t[p.t.source]);
+      p.skipped = pre.dropped;
+      p.payload = pre.xml;
       p.plan = await planPrimary({ source: p.t.source, xml: p.payload, memo, today, known: knownLinks });
     } catch (e) {
       p.planError = e;
@@ -445,6 +458,7 @@ async function relayPrimaries(primaries, log) {
         (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
         (r.recheckGone > 0 ? `, ${r.recheckGone} «G» χάθηκαν από τη D1 (2Α)` : "") +
         (r.cold ? ", πρώτη φορά στη μνήμη" : "");
+    if (p.skipped > 0) p.resolvedNote += `, ${p.skipped} όχι άρθρα πριν από την ανάλυση`;
   }
   await runPool(live, CONCURRENCY, async (p) => {
     try {
