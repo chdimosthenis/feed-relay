@@ -8,6 +8,7 @@
 // ΔΗΜΟΣΙΟ: τίτλοι και σύνδεσμοι ΔΕΝ τυπώνονται ποτέ στο log, μόνο πλήθη.
 import { readFileSync, writeFileSync } from "node:fs";
 import { RESOLVE_WINDOW, memoKey, primaryItems } from "./link-memo.mjs";
+import { isNotArticleTitle } from "./not-articles.mjs";
 
 export const DROPPED_TTL_MS = 14 * 86_400_000;
 export const DROPPED_MAX_PER_SOURCE = 200;
@@ -17,7 +18,13 @@ const empty = () => ({ v: 1, pending: {}, dropped: {} });
 export function loadDropped(path) {
   try {
     const s = JSON.parse(readFileSync(path, "utf8"));
-    if (s?.v === 1 && s.pending && s.dropped) return s;
+    if (s?.v === 1 && s.pending && s.dropped) {
+      // Χάρτης 8083: ό,τι ο κανόνας τίτλου λέει πια «όχι άρθρο» φεύγει από την ουρά, ώστε να μην
+      // ξοδέψει ανάλυση από το περίσσευμα. Ισχύει και για όσα γράφτηκαν πριν από τον κανόνα.
+      for (const [source, e] of Object.entries(s.dropped))
+        for (const [k, d] of Object.entries(e)) if (isNotArticleTitle(source, d.title ?? "")) delete e[k];
+      return s;
+    }
   } catch {
     // πρώτη φορά ή χαλασμένο αρχείο
   }
@@ -60,7 +67,7 @@ export function noteSource(state, source, xml, entries, nowMs) {
   }
   for (const [k, p] of Object.entries(pending)) {
     if (inWindow.has(k)) continue;
-    if (!entries[k]) dropped[k] = { ...p, at: nowMs };
+    if (!entries[k] && !isNotArticleTitle(source, p.title)) dropped[k] = { ...p, at: nowMs };
     delete pending[k];
   }
 }

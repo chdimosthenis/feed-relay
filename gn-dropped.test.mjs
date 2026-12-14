@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DROPPED_TTL_MS, loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
@@ -54,4 +54,19 @@ test("⛔ δημόσιο αποθετήριο: το relay.mjs τυπώνει μ�
   const logs = src.split("\n").filter((l) => /gnDropped|droppedCounts/.test(l) && /console|log/.test(l));
   for (const l of logs) assert.doesNotMatch(l, /\.title|\.link|JSON\.stringify/);
   assert.match(src, /χωρίς ανάλυση εκτός παραθύρου/);
+});
+
+test("τίτλος που δεν είναι άρθρο δεν μένει ούτε μπαίνει στην ουρά (χάρτης 8083): ούτε στη φόρτωση ούτε όταν βγει από το παράθυρο", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gn-dropped-titles-"));
+  const p = join(dir, "gn-dropped.json");
+  const e = (title) => ({ title, link: "https://news.google.com/rss/articles/x", pub: 1, since: 1, at: Date.now() });
+  const good = "Ξανά αποκλεισμοί στο Xbox - Insomnia.gr";
+  writeFileSync(p, JSON.stringify({ v: 1, pending: { Insomnia: { k1: e("- Insomnia.gr"), k2: e("8 - Insomnia.gr"), k3: e(good) } }, dropped: { Insomnia: { a: e("- Insomnia.gr"), b: e(good) }, Gavros: { c: e("- gavros.gr") } } }));
+  const s = loadDropped(p);
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(Object.keys(s.dropped.Insomnia), ["b"]);
+  assert.deepEqual(Object.keys(s.dropped.Gavros), ["c"]);
+  noteSource(s, "Insomnia", "<rss><channel></channel></rss>", {}, Date.now());
+  assert.deepEqual(Object.keys(s.dropped.Insomnia).sort(), ["b", "k3"]);
+  assert.deepEqual(s.pending.Insomnia, {});
 });
