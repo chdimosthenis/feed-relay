@@ -375,9 +375,9 @@
   {
     "source": "Insomnia",
     "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Ainsomnia.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "url": "https://news.google.com/rss/search?q=site%3Ainsomnia.gr%20-site%3Ainsomnia.gr%2Fclassifieds%20-site%3Ainsomnia.gr%2Fforums%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://insomnia.gr",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Ainsomnia.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Ainsomnia.gr%20-site%3Ainsomnia.gr%2Fclassifieds%20-site%3Ainsomnia.gr%2Fforums%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "InStyle",
