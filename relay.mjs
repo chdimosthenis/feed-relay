@@ -72,7 +72,6 @@ const FETCH_TIMEOUT_MS = 20_000;
 // truncated homepage fine — the top cards survive); never truncate JSON,
 // and never truncate XML (a half-closed document parses to nothing).
 import {
-  resolveAggregatorLinks,
   resolveGoogleNewsUrl,
   RESOLVE_CONCURRENCY,
 } from "./resolve-google.mjs";
@@ -105,8 +104,8 @@ const RESOLVE_HEADERS = { "User-Agent": HONEST_UA, "Accept-Language": ACCEPT_LAN
 /** ⛔ ΤΟ ΤΑΒΑΝΙ ΤΟΥ 3236: αναλύσεις ανά run για τους κύριους στόχους Google
  * News, ΟΛΟΙ μαζί. Κάθε ανάλυση είναι το πολύ δύο αιτήματα (σελίδα και
  * batchexecute), άρα 100 σημαίνει ≤200 αιτήματα. Μετρημένο 5/10: ≈863 νέα άρθρα
- * την ημέρα στους 23, ≈28 ανά run· το 100 χωρά τις αιχμές της ημέρας. Η εφεδρική
- * ΔΕΝ μετρά εδώ: έχει το δικό της `RESOLVE_CAP` ανά στόχο, όπως πριν.
+ * την ημέρα στους 23, ≈28 ανά run· το 100 χωρά τις αιχμές της ημέρας. Από τον
+ * χάρτη 8070 (14/12/2026) μετρούν εδώ ΚΑΙ οι εφεδρικές των εκδοτών.
  * Τιμή που δεν διαβάζεται ως αριθμός ≥ 0 δίνει 0, όχι άπειρο. */
 const capRaw = Number(process.env.GN_PRIMARY_RESOLVE_CAP ?? 100);
 const GN_PRIMARY_RESOLVE_CAP =
@@ -123,6 +122,11 @@ const gnDropped = loadDropped(GN_DROPPED_FILE);
 // (fair-order.mjs). `GN_ROTATE=0` την κλείνει.
 const RUN_NUMBER =
   process.env.GN_ROTATE === "0" ? 0 : Number(process.env.GITHUB_RUN_NUMBER ?? 0);
+
+/** Πόσες φορές η Google ξαναρωτήθηκε αμέσως μετά από άρνησή της, και πόσες απάντησε
+ * (χάρτης 8069). Μόνο πλήθη· με αυτά γράφεται η κατάργησή τους (8066). */
+const gnAgain = { narrow: 0, narrowOk: 0, after503: 0, after503Ok: 0 };
+const isRefusalStatus = (s) => s === 429 || s === 503;
 
 async function fetchPayload(t) {
   const res = await fetch(t.url, {
@@ -152,7 +156,11 @@ async function fetchPayload(t) {
     const body503 = await res.text().catch(() => "");
     if (!isChallenge(res.headers.get("cf-mitigated"), body503)) {
       await new Promise((r) => setTimeout(r, 3000));
-      return fetchPayload({ ...t, _retried: true });
+      if (!isGoogleNewsPrimary(t)) return fetchPayload({ ...t, _retried: true });
+      gnAgain.after503++;
+      const again = await fetchPayload({ ...t, _retried: true });
+      gnAgain.after503Ok++;
+      return again;
     }
     const err = new Error("publisher HTTP 503 (σελίδα πρόκλησης, χωρίς επανάληψη)");
     err.status = 503;
@@ -275,15 +283,57 @@ async function fetchPrimary(t) {
   let wide;
   try {
     wide = await fetchPayload({ ...t, url: t.wideUrl });
-  } catch {
-    return fetchPayload(t);
+  } catch (e) {
+    if (!isRefusalStatus(e?.status)) return fetchPayload(t);
+    gnAgain.narrow++;
+    const day = await fetchPayload(t);
+    gnAgain.narrowOk++;
+    return day;
   }
   const items = (wide.match(/<item>/g) || []).length;
   return items >= GN_FULL_ANSWER ? fetchPayload(t) : wide;
 }
 
-/** Τι άφησε πίσω η στάση της Google στις εφεδρικές, για το log (χάρτης 8063). */
-const fallbackStop = { sources: [], waiting: 0 };
+/** Εκδότες που μας αρνήθηκαν και η Google δεν απάντησε γι' αυτούς, για το log (χάρτης 8063). */
+const fallbackStop = [];
+
+/**
+ * ⛔ ΟΙ ΕΦΕΔΡΙΚΕΣ ΕΙΝΑΙ ΣΤΟΧΟΙ GOOGLE, ΟΧΙ ΔΕΥΤΕΡΟ ΜΟΝΟΠΑΤΙ (χάρτης 8068/8070, 14/12/2026).
+ * Ως τότε ο εκδότης που μας αρνιόταν ρωτούσε τη Google εκείνη την ώρα: χωρίς μνήμη (έλυνε κάθε
+ * φορά τα ίδια), έξω από το ταβάνι και χωρίς να βλέπει τη στάση. Τώρα η prepareOne τον αφήνει
+ * εδώ, και μπαίνει στο κύμα 1 με μνήμη, /known-urls, φίλτρο, ταβάνι, στάση και gn-dropped.
+ * Το φορτίο του φεύγει με viaFallback και τη ΔΙΚΗ ΤΟΥ άρνηση. source → {error, status, message}.
+ */
+const refusedPublishers = new Map();
+
+async function prepareFallback(t) {
+  const { error, status, message } = t.refused;
+  const own = (why) => {
+    fallbackStop.push(t.source);
+    return new Error(`${error} → ${why}`);
+  };
+  if (gn.refused) throw own("η Google είναι σε στάση, η εφεδρική δεν ρωτήθηκε");
+  let payload;
+  try {
+    payload = await fetchPrimary(t);
+  } catch (g) {
+    if (!isRefusalStatus(g?.status)) throw own(`η εφεδρική απέτυχε: ${g.message}`);
+    markRefused(gn);
+    throw own(`η Google αρνήθηκε και την εφεδρική (${g.status})`);
+  }
+  return { t, kind: "rss", payload, viaFallback: true, refusalStatus: status, refusalMessage: message, resolvedNote: "" };
+}
+
+/** Οι εφεδρικές πρώτες, άρα στο κύμα 1. Πηγή που έχει ΚΑΙ δικό της στόχο Google (Stockwatch,
+ * iatronet, Economy Today) τον χρησιμοποιεί, ώστε να μη ρωτηθεί δύο φορές το ίδιο. */
+function googleTargets(primaries) {
+  const own = new Map(primaries.map((t) => [t.source, t]));
+  const first = [...refusedPublishers].map(([source, r]) => {
+    const p = own.get(source);
+    return { ...(p ?? { source, kind: "rss", referer: r.referer, url: aggregatorUrl(r.referer) }), refused: r };
+  });
+  return [...first, ...primaries.filter((t) => !refusedPublishers.has(t.source))];
+}
 
 async function prepareOne(t) {
   let kind = t.kind;
@@ -321,58 +371,25 @@ async function prepareOne(t) {
         `${e.message} → ο Worker είπε ${routing.then}: ${routing.reason}`,
       );
     }
-    // ⛔ Χάρτης 8063: μετά τη στάση ούτε ερώτημα ροής. Η πηγή μένει με τη ΔΙΚΗ ΤΗΣ άρνηση
-    // (ο Worker την έγραψε ήδη στο askRouting, χωρίς να αγγίξει τη σειρά αποτυχιών) και το
-    // επόμενο run την ξαναρωτά. Δεν στέλνεται άδειο φορτίο.
-    if (gn.refused) {
-      fallbackStop.sources.push(t.source);
-      throw new Error(`${e.message} → η Google είναι σε στάση, η εφεδρική δεν ρωτήθηκε`);
+    if (!isGoogleNewsPrimary(t)) {
+      // Η γρήγορη λωρίδα δεν έχει μνήμη ούτε ταβάνι: ποτέ Google από εκεί, το παίρνει το πλήρες run.
+      if (FAST) throw new Error(`${e.message} → εφεδρική μόνο στο πλήρες run`);
+      refusedPublishers.set(t.source, { error: e.message, status: refusalStatus, message: refusalMessage, referer: t.referer });
+      return null;
     }
+    // ⛔ Χάρτης 8063: μετά τη στάση ούτε ερώτημα ροής. Δεν στέλνεται άδειο φορτίο.
+    if (gn.refused) throw new Error(`${e.message} → η Google είναι σε στάση, καμία δεύτερη ερώτηση`);
     payload = await fetchPayload({
       ...t,
       kind: "rss",
       url: aggregatorUrl(t.referer),
     }).catch((g) => {
       // 7969: το run «πήρε 429/503» και όταν αρνήθηκε το ερώτημα μιας εφεδρικής.
-      if (g?.status === 429 || g?.status === 503) {
-        markRefused(gn);
-        fallbackStop.sources.push(t.source);
-        throw new Error(`${e.message} → η Google αρνήθηκε και την εφεδρική (${g.status})`);
-      }
+      if (isRefusalStatus(g?.status)) markRefused(gn);
       throw g;
     });
     kind = "rss";
     viaFallback = true;
-    // ⛔ Η ΑΝΑΛΥΣΗ ΓΙΝΕΤΑΙ ΕΔΩ, ΠΡΙΝ ΦΥΓΕΙ ΤΟ ΦΟΡΤΙΟ. Απόφαση του χειριστή
-    // 2026-08-18: «βαλε αναλυση διευθυνσης, οχι απορριψη».
-    // Ένας κύριος στόχος Google News περνά ΠΑΝΤΑ από τη μνήμη, και στην
-    // εφεδρική: αλλιώς ό,τι κράτησε τον σύνδεσμο του Google θα αναλυόταν εδώ
-    // και θα έμπαινε δεύτερη φορά.
-    if (!isGoogleNewsPrimary(t)) {
-      let nothing = null;
-      try {
-        const r = await resolveAggregatorLinks(payload, RESOLVE_HEADERS, () => markRefused(gn), undefined, () => gn.refused);
-        payload = r.xml;
-        if (r.refused + r.notAsked > 0) {
-          fallbackStop.waiting += r.refused + r.notAsked;
-          if (r.resolved === 0) nothing = r.total;
-        }
-        // ⚠ ΛΕΓΕΤΑΙ ΔΥΝΑΤΑ, ΚΑΙ ΤΟ ΝΟΥΜΕΡΟ ΕΙΝΑΙ ΚΛΑΣΜΑ. Μια σιωπηλή πτώση στο
-        // 0/25 σημαίνει ότι το Google άλλαξε σελίδα, και είναι η μόνη ένδειξη
-        // που θα υπάρξει — δεν σπάει τίποτα, απλώς σταματά να διορθώνει.
-        resolvedNote =
-          `, διευθύνσεις ${r.resolved}/${r.total}` +
-          (r.dropped > 0 ? ` (+${r.dropped} πάνω από την οροφή, ΑΜΕΤΡΗΤΕΣ)` : "") +
-          (r.refused > 0 ? `, άρνηση Google ×${r.refused}` : "") +
-          (r.notAsked > 0 ? `, ${r.notAsked} μετά τη στάση` : "") +
-          (r.held > 0 ? `, ${r.held} στοιχεία Google έμειναν πίσω` : "");
-      } catch {
-        payload = holdUnresolved(payload, {}).xml;
-        resolvedNote = ", ανάλυση ΑΠΕΤΥΧΕ: τα στοιχεία Google σε αναμονή";
-      }
-      if (nothing !== null)
-        throw new Error(`${e.message} → στάση της Google πριν λυθεί κάτι, ${nothing} σε αναμονή`);
-    }
   }
   return { t, kind, payload, viaFallback, refusalStatus, refusalMessage, resolvedNote };
 }
@@ -405,9 +422,10 @@ async function postOne({ t, kind, payload, viaFallback, refusalStatus, refusalMe
   return { bytes: payload.length, kind, viaFallback, resolvedNote };
 }
 
-// Οι στόχοι εκδότη (και κάθε μη κύριος) όπως πριν: φέρε, (εφεδρεία), στείλε.
+// Οι στόχοι εκδότη: φέρε και στείλε. `null` = αρνήθηκε, και περιμένει το κύμα 1.
 async function relayOne(t) {
-  return postOne(await prepareOne(t));
+  const p = await prepareOne(t);
+  return p && postOne(p);
 }
 
 /**
@@ -423,7 +441,7 @@ const waveLeftovers = [];
 async function relayPrimaries(primaries, log) {
   const preps = await runPool(primaries, CONCURRENCY, async (t) => {
     try {
-      return await prepareOne(t);
+      return await (t.refused ? prepareFallback(t) : prepareOne(t));
     } catch (e) {
       log.fail(t, e);
       return null;
@@ -454,7 +472,7 @@ async function relayPrimaries(primaries, log) {
   for (const p of live) {
     if (!p.plan || p.planError) {
       // Αν κάτι εδώ σπάσει, ό,τι δεν αναλύθηκε ΜΕΝΕΙ ΠΙΣΩ (Ε1), ποτέ με Google.
-      p.payload = holdUnresolved(p.payload, {}).xml;
+      ({ xml: p.payload, held: p.held } = holdUnresolved(p.payload, {}));
       p.resolvedNote = `, ανάλυση ΑΠΕΤΥΧΕ (${(p.planError && p.planError.message) || "χωρίς σχέδιο"}): τα στοιχεία Google σε αναμονή`;
       continue;
     }
@@ -469,6 +487,7 @@ async function relayPrimaries(primaries, log) {
       }
     }
     p.payload = r.xml;
+    p.held = r.held;
     const why = [
       r.failures > 0 ? `${r.failures} αποτυχία` : "",
       r.refused > 0 ? `${r.refused} άρνηση` : "",
@@ -487,6 +506,12 @@ async function relayPrimaries(primaries, log) {
   }
   await runPool(live, CONCURRENCY, async (p) => {
     try {
+      // Εφεδρική που δεν έδωσε τίποτα (όλα σε αναμονή): άδειο φορτίο θα έγραφε επιτυχία στον
+      // Worker και θα μηδένιζε τη σειρά αποτυχιών. Μένει με τη δική της άρνηση.
+      if (p.t.refused && p.held > 0 && !/<item\b/i.test(p.payload)) {
+        fallbackStop.push(p.t.source);
+        throw new Error(`${p.t.refused.error} → εφεδρική: κανένα λυμένο ακόμη, ${p.held} σε αναμονή`);
+      }
       log.ok(p.t, await postOne(p));
     } catch (e) {
       log.fail(p.t, e);
@@ -527,6 +552,7 @@ async function worker() {
     if (!t) return;
     try {
       const r = await relayOne(t);
+      if (!r) continue;
       ok++;
       if (r.viaFallback) fallbacks.push(t.source);
       console.log(
@@ -539,26 +565,42 @@ async function worker() {
   }
 }
 
-// Χάρτης 7405/7406: τα κύματα (gn-waves.mjs). `GN_WAVES=1` = η παλιά σειρά.
-const GN_WAVES = parseWaves(process.env.GN_WAVES);
-const GN_WAVE_PAUSE_MS = parsePause(process.env.GN_WAVE_PAUSE_MS);
-const waves = await runWaves({
-  targets: ORDERED.filter((t) => isGoogleNewsPrimary(t)),
-  waves: GN_WAVES,
-  ctx: gn,
-  pauseMs: GN_WAVE_PAUSE_MS,
-  runWave: (part) => relayPrimaries(part, LOG),
-  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-  log: (line) => console.log(`Google News ${line}`),
-});
-if (waves.skipped.length > 0)
-  console.log(
-    `Google News κύματα: ${waves.skipped.length} κύριοι στόχοι ΔΕΝ στάλθηκαν μετά τη στάση: ` +
-      waves.skipped.map((t) => t.source).join(", "),
-  );
+// ⛔ ΠΡΩΤΑ ΟΙ ΕΚΔΟΤΕΣ (χάρτης 8068/8070): ό,τι απαντά φεύγει πριν ρωτηθεί η Google, και όποιος
+// αρνήθηκε μπαίνει στο κύμα 1. Αν η φάση της Google σπάσει, οι εκδότες έχουν ήδη φύγει.
 await Promise.all(
   Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker),
 );
+
+// Χάρτης 7405/7406: τα κύματα (gn-waves.mjs). `GN_WAVES=1` = η παλιά σειρά.
+const GN_WAVES = parseWaves(process.env.GN_WAVES);
+const GN_WAVE_PAUSE_MS = parsePause(process.env.GN_WAVE_PAUSE_MS);
+let googleBroke = false;
+try {
+  const waves = await runWaves({
+    targets: googleTargets(ORDERED.filter((t) => isGoogleNewsPrimary(t))),
+    waves: GN_WAVES,
+    ctx: gn,
+    pauseMs: GN_WAVE_PAUSE_MS,
+    runWave: (part) => relayPrimaries(part, LOG),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (line) => console.log(`Google News ${line}`),
+  });
+  // Μόνο αν οι εφεδρικές ήταν περισσότερες από ένα κύμα: κι αυτές με τη δική τους άρνηση.
+  for (const t of waves.skipped.filter((t) => t.refused)) {
+    fallbackStop.push(t.source);
+    LOG.fail(t, new Error(`${t.refused.error} → η Google είναι σε στάση, η εφεδρική δεν ρωτήθηκε`));
+  }
+  const skipped = waves.skipped.filter((t) => !t.refused);
+  if (skipped.length > 0)
+    console.log(
+      `Google News κύματα: ${skipped.length} κύριοι στόχοι ΔΕΝ στάλθηκαν μετά τη στάση: ` +
+        skipped.map((t) => t.source).join(", "),
+    );
+} catch (e) {
+  googleBroke = true;
+  failures++;
+  console.error(`✗ Google News: η φάση έσπασε (${e.message}), οι εκδότες έχουν ήδη σταλεί`);
+}
 
 console.log(
   `\n${ok} relayed · ${fallbacks.length} via aggregator · ${failures} failed · ${TARGETS.length} targets`,
@@ -591,7 +633,7 @@ if (GN_MEASURE) {
 // μόνο αν το Google δεν αρνήθηκε τίποτα στο run. Σειρά: ζωντανά που έκοψε το μερίδιο του κύματός
 // τους → όσα βγήκαν από τα 25 χωρίς ανάλυση → τα παλιά χαμένα των πέντε (gn-gap.mjs, 7969).
 // Πριν γραφτούν οι μνήμες. Σφάλμα εδώ δεν αγγίζει ό,τι έχει ήδη σταλεί.
-if (!FAST) {
+if (!FAST && !googleBroke) {
   const spareCap = Number(process.env.GN_SPARE_PER_RUN) || 0;
   const common = {
     ctx: gn,
@@ -599,8 +641,11 @@ if (!FAST) {
     today,
     deadline: Date.now() + 4 * 60_000,
     resolve: (link) => resolveGoogleNewsUrl(link, RESOLVE_HEADERS),
-    post: (source, payload) =>
-      postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
+    // Πηγή που ο εκδότης της αρνήθηκε σε αυτό το run: και το περίσσευμα φεύγει ως εφεδρική.
+    post: (source, payload) => {
+      const r = refusedPublishers.get(source);
+      return postOne({ t: { source }, kind: "rss", payload, viaFallback: Boolean(r), refusalStatus: r?.status ?? null, refusalMessage: r?.message ?? null });
+    },
   };
   let spare = { refused: false, calls: 0 };
   try {
@@ -673,12 +718,15 @@ console.log(
     ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, κυκλικά, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,
 );
-if (gn.refused)
+if (refusedPublishers.size > 0)
   console.log(
-    `Google News εφεδρικές μετά τη στάση: χωρίς απάντηση ${fallbackStop.sources.length} πηγές` +
-      (fallbackStop.sources.length ? ` (${fallbackStop.sources.join(", ")})` : "") +
-      `, ${fallbackStop.waiting} διευθύνσεις σε αναμονή για το επόμενο run`,
+    `Google News εφεδρικές: ${refusedPublishers.size} εκδότες αρνήθηκαν (${[...refusedPublishers.keys()].join(", ")})` +
+      (fallbackStop.length ? ` · έμειναν χωρίς τίποτα ${fallbackStop.length} (${fallbackStop.join(", ")})` : ""),
   );
+console.log(
+  `Google News επαναλήψεις μετά από άρνηση: 7 ημέρες → 1 ημέρα ${gnAgain.narrow} (απάντησαν ${gnAgain.narrowOk}) · ` +
+    `503 → 3 s ${gnAgain.after503} (απάντησαν ${gnAgain.after503Ok})`,
+);
 console.log(
   `μνήμη συνδέσμων: ${memoFound ? `φορτώθηκαν ${memoLoaded}` : "ΔΕΝ ΒΡΕΘΗΚΕ (κρίνει η D1)"} · ${memoNote}`,
 );
