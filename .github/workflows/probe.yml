@@ -74,7 +74,8 @@ jobs:
           echo
 
           ARGS=(-sS -D headers.txt -o body.bin --max-time 30 -A "$UA"
-                -H "Accept: $ACCEPT" -H "Accept-Language: el-GR,el;q=0.9,en;q=0.8")
+                -H "Accept: $ACCEPT" -H "Accept-Language: el-GR,el;q=0.9,en;q=0.8"
+                -w 'χρόνοι: κωδικός %{http_code} · bytes %{size_download} · σύνδεση %{time_connect} s · TLS %{time_appconnect} s · πρώτο byte %{time_starttransfer} s · σύνολο %{time_total} s\n')
 
           # ⚠ ΧΩΡΙΣ `-f`: θέλουμε ΤΟ ΣΩΜΑ του 403, εκεί ζει η διάγνωση
           # («Just a moment…», «Verifying your browser…», «error code: 1016»).
