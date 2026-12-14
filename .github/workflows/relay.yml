@@ -95,7 +95,7 @@ jobs:
           GN_SPARE_PER_RUN: "100"
           # Χάρτης 7969: τα παλιά χαμένα των πέντε, ένα ερώτημα ανά πηγή και ημέρα. Σβηστό: "". ΔΟΚΙΜΗ (7984): ως 20 της Liberal.
           GN_GAP: "Liberal.gr|2026-12-11"
-          GN_GAP_MAX_TOTAL: "20"
+          GN_GAP_MAX_TOTAL: "99"
           RELAY_MEASURE_GN: ${{ inputs.measure_gn && '1' || '' }}
         run: node relay.mjs
       # Ζ5: το αποτέλεσμα της σύγκρισης, μόνο όταν γράφτηκε (run με measure_gn).
