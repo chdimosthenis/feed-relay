@@ -202,7 +202,9 @@ function aggregatorUrl(referer) {
   // 23 fallback sources: 456 -> 783 articles of the last 48h in the answer).
   // The consuming application builds the same query in one helper
   // (lib/google-news-query.ts); a change there needs this line too.
-  const q = encodeURIComponent(`site:${host} when:1d`);
+  // Map 8042: Insomnia is asked without its classifieds and forums, same text as there.
+  const not = host === "insomnia.gr" ? " -site:insomnia.gr/classifieds -site:insomnia.gr/forums" : "";
+  const q = encodeURIComponent(`site:${host}${not} when:1d`);
   return `https://news.google.com/rss/search?q=${q}&hl=el&gl=GR&ceid=GR:el`;
 }
 
