@@ -764,6 +764,13 @@
   {
     "source": "Stockwatch",
     "kind": "rss",
+    "url": "https://www.stockwatch.com.cy/el/home",
+    "referer": "https://www.stockwatch.com.cy",
+    "home": "stockwatch"
+  },
+  {
+    "source": "Stockwatch",
+    "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Astockwatch.com.cy%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://www.stockwatch.com.cy",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Astockwatch.com.cy%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
