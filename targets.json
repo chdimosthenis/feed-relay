@@ -839,6 +839,13 @@
     "referer": "https://www.tovima.gr"
   },
   {
+    "source": "trikalaopinion.gr",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Atrikalaopinion.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://trikalaopinion.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Atrikalaopinion.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "TV Open",
     "kind": "rss",
     "url": "https://www.tvopen.gr/rss",
