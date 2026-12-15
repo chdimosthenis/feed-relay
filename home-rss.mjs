@@ -23,18 +23,31 @@ const text = (s) =>
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
 
-const CLOCK = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Nicosia", hourCycle: "h23",
-  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-});
-const offset = (t) => {
-  const p = Object.fromEntries(CLOCK.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+const CLOCKS = {};
+const clock = (zone) =>
+  (CLOCKS[zone] ??= new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }));
+/** Ημερομηνία και ώρα τοίχου μιας στιγμής, στη ζώνη. */
+export const wallParts = (t, zone = "Asia/Nicosia") =>
+  Object.fromEntries(clock(zone).formatToParts(new Date(t)).filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
+const offset = (t, zone) => {
+  const p = wallParts(t, zone);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 60_000) * 60_000;
 };
-/** Ρολόι Κύπρου → στιγμή UTC. Δύο περάσματα, για τις ημέρες αλλαγής ώρας. */
-export function localToUtc(y, mo, d, h, mi) {
+/** Ρολόι τοίχου (Κύπρου, ή όποιας ζώνης δοθεί) → στιγμή UTC. Δύο περάσματα, για τις ημέρες αλλαγής ώρας. */
+export function localToUtc(y, mo, d, h, mi, zone = "Asia/Nicosia") {
   const wall = Date.UTC(y, mo - 1, d, h, mi);
-  return wall - offset(wall - offset(wall));
+  return wall - offset(wall - offset(wall, zone), zone);
+}
+
+/** Κάρτα με ημέρα και μήνα χωρίς έτος («13/12 - 18:10»): το έτος του τώρα, ή το προηγούμενο αν
+ * έτσι η κάρτα θα έπεφτε πάνω από μία ημέρα στο μέλλον (κάρτα Δεκεμβρίου που διαβάζεται τον Ιανουάριο). */
+export function dayMonthToUtc(d, mo, h, mi, nowMs, zone) {
+  const y = wallParts(nowMs, zone).year;
+  const t = localToUtc(y, mo, d, h, mi, zone);
+  return t - nowMs > 86_400_000 ? localToUtc(y - 1, mo, d, h, mi, zone) : t;
 }
 
 const MONTHS = ["ιαν", "φεβ", "μαρ", "απρ", "μαι", "ιουν", "ιουλ", "αυγ", "σεπ", "οκτ", "νοε", "δεκ"];
@@ -66,23 +79,55 @@ export const HOME_READERS = {
       return mo ? localToUtc(+m[5], mo, +m[3], +m[1], +m[2]) : null;
     },
   },
+  // Χάρτης 8106. Η κάρτα της Sportdog είναι εικόνα-σύνδεσμος, μετά ενότητα και ώρα ΕΞΩ από τον
+  // σύνδεσμο, μετά ο τίτλος σε δεύτερο σύνδεσμο προς το ίδιο άρθρο. Γι' αυτό κάρτα = το κομμάτι από
+  // τον πρώτο ως τον τελευταίο συνεχόμενο σύνδεσμο προς το ίδιο άρθρο (`runs`). Ώρα Ελλάδας, χωρίς
+  // έτος. Τα /matchzone/ είναι σελίδες αγώνων, όχι άρθρα.
+  sportdog: {
+    base: "https://www.sportdog.gr",
+    link: /^\/(?!matchzone\/)[a-z0-9-]+\/(?:[a-z0-9-]+\/)*\d{5,8}\/[a-z0-9-]+$/,
+    runs: true,
+    zone: "Europe/Athens",
+    title: /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/,
+    when(card, nowMs) {
+      const m = /(\d{1,2})\/(\d{1,2})\s*-\s*(\d{1,2}):(\d{2})/.exec(card);
+      return m && dayMonthToUtc(+m[1], +m[2], +m[3], +m[4], nowMs, this.zone);
+    },
+  },
 };
+
+/** Οι σύνδεσμοι-άρθρα της σελίδας, με τη σειρά τους· με `runs`, οι συνεχόμενοι προς το ίδιο άρθρο
+ * γίνονται μία κάρτα, όλο το κομμάτι της σελίδας από τον πρώτο ως τον τελευταίο. */
+function articleAnchors(r, html) {
+  const host = new URL(r.base).hostname;
+  const out = [];
+  for (const m of html.matchAll(/<a\b[^>]*?\bhref="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u;
+    try {
+      u = new URL(text(m[1]), r.base);
+    } catch {
+      continue;
+    }
+    if (u.hostname !== host || !r.link.test(u.pathname)) continue;
+    const prev = out.at(-1);
+    if (r.runs && prev?.href === u.href) {
+      prev.card = html.slice(prev.start, m.index + m[0].length);
+      continue;
+    }
+    out.push({ href: u.href, start: m.index, card: r.runs ? m[0] : m[2] });
+  }
+  return out;
+}
 
 export function homeToRss(reader, html, nowMs) {
   const r = HOME_READERS[reader];
   if (!r) throw new Error(`άγνωστος αναγνώστης αρχικής: ${reader}`);
   const host = new URL(r.base).hostname;
   const cards = new Map();
-  for (const [, href, card] of html.matchAll(/<a\b[^>]*?\bhref="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-    let u;
-    try {
-      u = new URL(text(href), r.base);
-    } catch {
-      continue;
-    }
-    if (u.hostname !== host || !r.link.test(u.pathname)) continue;
+  for (const { href, card } of articleAnchors(r, html)) {
+    const u = new URL(href);
     const title = text(r.title.exec(card)?.[1]);
-    const at = r.when(card);
+    const at = r.when(card, nowMs);
     if (!title || !at || cards.has(u.href)) continue;
     const img = /<img\b[^>]*?\bsrc="([^"]+)"/i.exec(card)?.[1];
     cards.set(u.href, { title, at, url: u.href, summary: text(r.summary?.exec(card)?.[1]), image: img ? new URL(text(img), r.base).href : null });
