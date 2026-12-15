@@ -106,7 +106,9 @@ test("relay.mjs: ο στόχος με `home` ζητιέται ως html και �
   assert.match(s, /if \(t\.home\) return homeToRss\(t\.home, await fetchPayload\(\{ \.\.\.t, kind: "html" \}\), Date\.now\(\)\);/);
 });
 
-// Ο στόχος Google μένει 24 ώρες δίπλα· βγαίνει με δεύτερο commit, μετά τη μαρτυρία.
+// Ο στόχος Google μένει δίπλα ως τη μαρτυρία· βγαίνει με δεύτερο commit. Stockwatch: βγήκε
+// (χάρτης 8162, 15/12/2026). Οι υπόλοιπες τον κρατούν.
+const GOOGLE_STAYS = new Set(["Reporter Cyprus", "Sportdog", "Kathimerini Cyprus"]);
 const ALL = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
 const HOMES = {
   "Stockwatch": ["stockwatch", "https://www.stockwatch.com.cy/el/home"],
@@ -115,10 +117,10 @@ const HOMES = {
   "Kathimerini Cyprus": ["kathimerini", "https://www.kathimerini.com.cy/gr/"],
 };
 for (const [source, [home, url]] of Object.entries(HOMES)) {
-  test(`${source}: η αρχική είναι στόχος, δίπλα στον στόχο Google`, () => {
+  test(`${source}: η αρχική είναι στόχος, ${GOOGLE_STAYS.has(source) ? "δίπλα στον στόχο Google" : "χωρίς στόχο Google"}`, () => {
     const own = ALL.filter((t) => t.source === source && !isGoogleNewsPrimary(t));
     assert.deepEqual(own.map((t) => [t.kind, t.home, t.url]), [["rss", home, url]]);
     assert.ok(HOME_READERS[home]);
-    assert.equal(ALL.filter((t) => t.source === source && isGoogleNewsPrimary(t)).length, 1);
+    assert.equal(ALL.filter((t) => t.source === source && isGoogleNewsPrimary(t)).length, GOOGLE_STAYS.has(source) ? 1 : 0);
   });
 }

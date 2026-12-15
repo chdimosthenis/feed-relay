@@ -15,8 +15,9 @@ const OWN = {
   "Economy Today": "https://economytoday.sigmalive.com/rss.xml",
   "WorldEnergyNews": "https://www.worldenergynews.gr/rss",
 };
-// WorldEnergyNews: αντικατάσταση, όχι 24ωρο μαζί (χάρτης 8006).
-const GOOGLE_STAYS = new Set(Object.keys(OWN).filter((s) => s !== "WorldEnergyNews"));
+// WorldEnergyNews: αντικατάσταση, όχι 24ωρο μαζί (χάρτης 8006). iatronet και Economy Today:
+// ο στόχος Google βγήκε με το δεύτερο commit (χάρτης 8162, 15/12/2026).
+const GOOGLE_STAYS = new Set();
 
 for (const [source, url] of Object.entries(OWN)) {
   test(`${source}: η δική του ροή είναι στόχος, εκτός ταβανιού Google`, () => {

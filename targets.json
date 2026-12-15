@@ -239,13 +239,6 @@
     "referer": "https://economytoday.sigmalive.com"
   },
   {
-    "source": "Economy Today",
-    "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Aeconomytoday.sigmalive.com%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://economytoday.sigmalive.com",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Aeconomytoday.sigmalive.com%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
-  },
-  {
     "source": "Efsyn",
     "kind": "rss",
     "url": "https://www.efsyn.gr/feed/",
@@ -333,13 +326,6 @@
     "kind": "rss",
     "url": "https://www.iatronet.gr/rss.xml",
     "referer": "https://www.iatronet.gr"
-  },
-  {
-    "source": "iatronet",
-    "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Aiatronet.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://www.iatronet.gr",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Aiatronet.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "iGrevena",
@@ -788,13 +774,6 @@
     "url": "https://www.stockwatch.com.cy/el/home",
     "referer": "https://www.stockwatch.com.cy",
     "home": "stockwatch"
-  },
-  {
-    "source": "Stockwatch",
-    "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Astockwatch.com.cy%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://www.stockwatch.com.cy",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Astockwatch.com.cy%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
     "source": "Taxheaven",

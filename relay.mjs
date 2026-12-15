@@ -325,8 +325,8 @@ async function prepareFallback(t) {
   return { t, kind: "rss", payload, viaFallback: true, refusalStatus: status, refusalMessage: message, resolvedNote: "" };
 }
 
-/** Οι εφεδρικές πρώτες, άρα στο κύμα 1. Πηγή που έχει ΚΑΙ δικό της στόχο Google (Stockwatch,
- * iatronet, Economy Today) τον χρησιμοποιεί, ώστε να μη ρωτηθεί δύο φορές το ίδιο. */
+/** Οι εφεδρικές πρώτες, άρα στο κύμα 1. Πηγή που έχει ΚΑΙ δικό της στόχο Google (Reporter
+ * Cyprus, Sportdog, Kathimerini Cyprus από 15/12/2026) τον χρησιμοποιεί, ώστε να μη ρωτηθεί δύο φορές το ίδιο. */
 function googleTargets(primaries) {
   const own = new Map(primaries.map((t) => [t.source, t]));
   const first = [...refusedPublishers].map(([source, r]) => {
