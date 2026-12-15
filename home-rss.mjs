@@ -50,6 +50,17 @@ export function dayMonthToUtc(d, mo, h, mi, nowMs, zone) {
   return t - nowMs > 86_400_000 ? localToUtc(y - 1, mo, d, h, mi, zone) : t;
 }
 
+/** Κάρτα με μόνο ώρα («21:10»): η σημερινή, ή η χθεσινή αν η σημερινή είναι ακόμη μπροστά
+ * (πάνω από 10′, για ρολόι σελίδας λίγο μπροστά). Μόνο για λίστα «τελευταίων», όπου τίποτα δεν
+ * είναι πάνω από ένα 24ωρο. */
+export function clockOnlyToUtc(h, mi, nowMs, zone) {
+  const p = wallParts(nowMs, zone);
+  const t = localToUtc(p.year, p.month, p.day, h, mi, zone);
+  if (t - nowMs <= 600_000) return t;
+  const y = new Date(Date.UTC(p.year, p.month - 1, p.day) - 86_400_000);
+  return localToUtc(y.getUTCFullYear(), y.getUTCMonth() + 1, y.getUTCDate(), h, mi, zone);
+}
+
 const MONTHS = ["ιαν", "φεβ", "μαρ", "απρ", "μαι", "ιουν", "ιουλ", "αυγ", "σεπ", "οκτ", "νοε", "δεκ"];
 const month = (name) => {
   const flat = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -92,6 +103,17 @@ export const HOME_READERS = {
     when(card, nowMs) {
       const m = /(\d{1,2})\/(\d{1,2})\s*-\s*(\d{1,2}):(\d{2})/.exec(card);
       return m && dayMonthToUtc(+m[1], +m[2], +m[3], +m[4], nowMs, this.zone);
+    },
+  },
+  // Χάρτης 8106. Μόνο η λίστα NEWSROOM έχει ώρα, και μόνο ώρα («21:10»), μέσα στον σύνδεσμο. Οι
+  // άλλες κάρτες της αρχικής δεν έχουν καμία, άρα δεν στέλνονται. Οι αγγελίες δεν είναι άρθρα.
+  kathimerini: {
+    base: "https://www.kathimerini.com.cy",
+    link: /^\/gr\/(?!aggelies\/)[a-z0-9-]+\/(?:[^/]+\/)*[^/]{20,}$/,
+    title: /^([\s\S]*?)<span class="time">/,
+    when(card, nowMs) {
+      const m = /<span class="time">\s*(\d{1,2}):(\d{2})/.exec(card);
+      return m && clockOnlyToUtc(+m[1], +m[2], nowMs);
     },
   },
 };

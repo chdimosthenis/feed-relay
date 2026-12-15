@@ -414,6 +414,13 @@
   {
     "source": "Kathimerini Cyprus",
     "kind": "rss",
+    "url": "https://www.kathimerini.com.cy/gr/",
+    "referer": "https://www.kathimerini.com.cy",
+    "home": "kathimerini"
+  },
+  {
+    "source": "Kathimerini Cyprus",
+    "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Akathimerini.com.cy%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://www.kathimerini.com.cy",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Akathimerini.com.cy%20when%3A7d&hl=el&gl=GR&ceid=GR:el"

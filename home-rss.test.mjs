@@ -75,6 +75,21 @@ test("Sportdog: κάρτα Δεκεμβρίου που διαβάζεται στ
   assert.equal(items(homeToRss("sportdog", one, jan))[0].at, "2026-12-31T21:30:00.000Z");
 });
 
+const KC = `<html><body><div class="news-room"><ul class="list">
+<li> <a href="/gr/athlitismos/diethni-spor/genika/meta-ta-mesanychta-kypros" target="_self" >Μετά τα μεσάνυχτα Κύπρου<span class="time">00:21</a></span> </li>
+<li> <a href="/gr/politiki/xthesino-arthro-tis-politikis" target="_self" >Χθεσινό &laquo;άρθρο&raquo;<span class="time">21:10</a></span> </li>
+<li> <a href="/gr/aggelies/theseis-ergasias/1-leykosia/aggelia-ergasias-me-ora" target="_self" >Αγγελία<span class="time">20:00</a></span> </li>
+</ul></div>
+<h2 class="art-title"><a href="/gr/politiki/arthro-xoris-ora-stin-arxiki" target="_self" >Άρθρο χωρίς ώρα</a></h2>
+</body></html>`;
+
+test("Kathimerini Cyprus: μόνο το NEWSROOM, ώρα χωρίς ημέρα, πριν τα μεσάνυχτα = χθες, όχι αγγελίες", () => {
+  assert.deepEqual(items(homeToRss("kathimerini", KC, NOW)).map((i) => [i.title, i.link, i.at]), [
+    ["Μετά τα μεσάνυχτα Κύπρου", "https://www.kathimerini.com.cy/gr/athlitismos/diethni-spor/genika/meta-ta-mesanychta-kypros", "2026-12-13T22:21:00.000Z"],
+    ["Χθεσινό «άρθρο»", "https://www.kathimerini.com.cy/gr/politiki/xthesino-arthro-tis-politikis", "2026-12-13T19:10:00.000Z"],
+  ]);
+});
+
 test("ώρα Κύπρου: χειμώνα +2, καλοκαίρι +3", () => {
   assert.equal(new Date(localToUtc(2026, 12, 13, 7, 24)).toISOString(), "2026-12-13T05:24:00.000Z");
   assert.equal(new Date(localToUtc(2026, 7, 13, 7, 24)).toISOString(), "2026-07-13T04:24:00.000Z");
@@ -97,6 +112,7 @@ const HOMES = {
   "Stockwatch": ["stockwatch", "https://www.stockwatch.com.cy/el/home"],
   "Reporter Cyprus": ["reporter", "https://www.reporter.com.cy/"],
   "Sportdog": ["sportdog", "https://www.sportdog.gr/"],
+  "Kathimerini Cyprus": ["kathimerini", "https://www.kathimerini.com.cy/gr/"],
 };
 for (const [source, [home, url]] of Object.entries(HOMES)) {
   test(`${source}: η αρχική είναι στόχος, δίπλα στον στόχο Google`, () => {
