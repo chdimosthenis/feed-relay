@@ -45,6 +45,36 @@ test("Reporter Cyprus: καθαρός τίτλος χωρίς ενότητα κ�
   ]);
 });
 
+// Χάρτης 8106. Σχήμα της αρχικής της 13/12 22:3xZ: εικόνα-σύνδεσμος, ώρα έξω από τον σύνδεσμο,
+// τίτλος σε δεύτερο σύνδεσμο· και κάρτα-επικάλυψη όπου ώρα και τίτλος είναι μέσα στον έναν.
+const SD = `<html><body>
+<div class="card border-0"> <a class="d-flex" href="/mpasket/euroleague/979317/proto-arthro"> <img class="img-fluid" src="https://media.sportdog.gr/storage/photos/a.jpg" alt="Πρώτο άρθρο"/> </a> <div class="card-body"> <small class="smaller"> <span class="fw-600">Euroleague</span> |  13/12 - 19:35 </small> <a class="stretched-link" href="/mpasket/euroleague/979317/proto-arthro"> <h2 class="fw-bold"> Πρώτο &quot;άρθρο&quot; </h2> </a> </div> </div>
+<div class="card border-0"> <a class="d-flex" href="/podosfairo/superleague/979335/deutero"> <img src="https://media.sportdog.gr/storage/photos/b.jpg" alt="x"/> </a> <div class="card-body"> <small> |  13/12 - 21:20 </small> <a href="/podosfairo/superleague/979335/deutero"> <h2>Δεύτερο άρθρο</h2> </a> </div> </div>
+<article><img src="https://media.sportdog.gr/storage/photos/c.jpg" alt="y"> <a class="hpb-fr-text" href="/podosfairo/superleague/979368/meta-ta-mesanychta"> <small><b>Super League</b> | 14/12 - 00:04</small> <h2 class="font-archivo">Μετά τα μεσάνυχτα</h2> </a></article>
+<a href="/blogs/979122/xoris-ora"><h3>Κάρτα χωρίς ώρα</h3></a>
+<a href="/matchzone/podosfairo/superleague/72936178/agonas-13-12-2026"><span>Αγώνας</span> 13/12 - 19:00</a>
+<a href="/podosfairo/superleague/979000/palio"><small>| 01/12 - 10:00</small><h2>Παλιό</h2></a>
+<a href="/podosfairo/superleague/979001/allo">Πρώτος σύνδεσμος</a><a href="/podosfairo/superleague/979002/endiameso"><small>13/12 - 18:00</small><h2>Ενδιάμεσο</h2></a><a href="/podosfairo/superleague/979001/allo"><small>13/12 - 17:00</small></a>
+</body></html>`;
+
+test("Sportdog: κάρτα από δύο συνδέσμους, ώρα Ελλάδας χωρίς έτος, όχι αγώνες, όχι παλιά", () => {
+  assert.deepEqual(items(homeToRss("sportdog", SD, NOW)).map((i) => [i.title, i.link, i.at]), [
+    ["Μετά τα μεσάνυχτα", "https://www.sportdog.gr/podosfairo/superleague/979368/meta-ta-mesanychta", "2026-12-13T22:04:00.000Z"],
+    ["Δεύτερο άρθρο", "https://www.sportdog.gr/podosfairo/superleague/979335/deutero", "2026-12-13T19:20:00.000Z"],
+    ['Πρώτο "άρθρο"', "https://www.sportdog.gr/mpasket/euroleague/979317/proto-arthro", "2026-12-13T17:35:00.000Z"],
+    ["Ενδιάμεσο", "https://www.sportdog.gr/podosfairo/superleague/979002/endiameso", "2026-12-13T16:00:00.000Z"],
+  ]);
+  // Ο σύνδεσμος που ξαναεμφανίζεται ΜΕΤΑ από άλλο άρθρο δεν παίρνει την ώρα του ενδιάμεσου.
+  assert.doesNotMatch(homeToRss("sportdog", SD, NOW), /979001/);
+  assert.match(homeToRss("sportdog", SD, NOW), /<enclosure url="https:\/\/media\.sportdog\.gr\/storage\/photos\/a\.jpg"/);
+});
+
+test("Sportdog: κάρτα Δεκεμβρίου που διαβάζεται στις 2 Ιανουαρίου είναι του προηγούμενου έτους", () => {
+  const jan = Date.parse("2027-01-02T08:00:00Z");
+  const one = `<a href="/podosfairo/superleague/990000/palia-xronia"><small>31/12 - 23:30</small><h2>Παραμονή</h2></a>`;
+  assert.equal(items(homeToRss("sportdog", one, jan))[0].at, "2026-12-31T21:30:00.000Z");
+});
+
 test("ώρα Κύπρου: χειμώνα +2, καλοκαίρι +3", () => {
   assert.equal(new Date(localToUtc(2026, 12, 13, 7, 24)).toISOString(), "2026-12-13T05:24:00.000Z");
   assert.equal(new Date(localToUtc(2026, 7, 13, 7, 24)).toISOString(), "2026-07-13T04:24:00.000Z");
@@ -65,6 +95,7 @@ test("relay.mjs: ο στόχος με `home` ζητιέται ως html και �
 const ALL = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
 const HOMES = {
   "Stockwatch": ["stockwatch", "https://www.stockwatch.com.cy/el/home"],
+  "Sportdog": ["sportdog", "https://www.sportdog.gr/"],
 };
 for (const [source, [home, url]] of Object.entries(HOMES)) {
   test(`${source}: η αρχική είναι στόχος, δίπλα στον στόχο Google`, () => {
