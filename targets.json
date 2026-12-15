@@ -866,9 +866,8 @@
   {
     "source": "WorldEnergyNews",
     "kind": "rss",
-    "url": "https://news.google.com/rss/search?q=site%3Aworldenergynews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
-    "referer": "https://worldenergynews.gr",
-    "wideUrl": "https://news.google.com/rss/search?q=site%3Aworldenergynews.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+    "url": "https://www.worldenergynews.gr/rss",
+    "referer": "https://worldenergynews.gr"
   },
   {
     "source": "Xalkidiki Politiki",

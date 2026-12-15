@@ -13,8 +13,10 @@ const ALL = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), 
 const OWN = {
   "iatronet": "https://www.iatronet.gr/rss.xml",
   "Economy Today": "https://economytoday.sigmalive.com/rss.xml",
+  "WorldEnergyNews": "https://www.worldenergynews.gr/rss",
 };
-const GOOGLE_STAYS = new Set(Object.keys(OWN));
+// WorldEnergyNews: αντικατάσταση, όχι 24ωρο μαζί (χάρτης 8006).
+const GOOGLE_STAYS = new Set(Object.keys(OWN).filter((s) => s !== "WorldEnergyNews"));
 
 for (const [source, url] of Object.entries(OWN)) {
   test(`${source}: η δική του ροή είναι στόχος, εκτός ταβανιού Google`, () => {
