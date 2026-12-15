@@ -65,6 +65,7 @@ test("relay.mjs: ο στόχος με `home` ζητιέται ως html και �
 const ALL = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
 const HOMES = {
   "Stockwatch": ["stockwatch", "https://www.stockwatch.com.cy/el/home"],
+  "Reporter Cyprus": ["reporter", "https://www.reporter.com.cy/"],
 };
 for (const [source, [home, url]] of Object.entries(HOMES)) {
   test(`${source}: η αρχική είναι στόχος, δίπλα στον στόχο Google`, () => {

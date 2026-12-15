@@ -707,6 +707,13 @@
   {
     "source": "Reporter Cyprus",
     "kind": "rss",
+    "url": "https://www.reporter.com.cy/",
+    "referer": "https://www.reporter.com.cy",
+    "home": "reporter"
+  },
+  {
+    "source": "Reporter Cyprus",
+    "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Areporter.com.cy%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
     "referer": "https://www.reporter.com.cy",
     "wideUrl": "https://news.google.com/rss/search?q=site%3Areporter.com.cy%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
