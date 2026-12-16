@@ -55,6 +55,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 /** Σήμα στη μνήμη: η D1 έχει ήδη το άρθρο με τον σύνδεσμο του Google. */
 export const KEEP_GOOGLE = "G";
 
+// ── ΓΡΑΜΜΕΣ «G» ΤΩΝ ΠΗΓΩΝ ΑΡΝΗΣΗΣ (χάρτης 8183, 16/12/2026) ──────────────────────
+// ΕΞΑΙΡΕΣΗ ΣΤΟ Ε1, ΜΟΝΟ για στόχους με `gRow` (πηγές άρνησης, όπου η Google είναι η μόνη πόρτα):
+// το άλυτο νέο στοιχείο ΦΕΥΓΕΙ με τον σύνδεσμο Google (αν έχει τίτλο) και η μνήμη το γράφει
+// `PENDING_G`. Σε κάθε επόμενο run, όσο είναι στο παράθυρο, μπαίνει ΤΕΛΕΥΤΑΙΟ στην ουρά
+// ανάλυσης· όταν λυθεί, φεύγει με τη διεύθυνση του εκδότη ΚΑΙ `<gn>` = ο ίδιος σύνδεσμος Google,
+// και ο Worker αλλάζει την ΙΔΙΑ γραμμή (workers/fetcher/g-rows.ts, ταίριασμα με `url =`).
+// Το ID του Google είναι σταθερό για το ίδιο άρθρο (κανάλι 8182: 126/126 σε when:1d/7d).
+// ⛔ Ως τις 29/11 το ίδιο άρθρο έμπαινε δύο φορές επειδή ΚΑΝΕΙΣ δεν κρατούσε τον σύνδεσμο
+// (Ε4: 334). Εδώ ο σύνδεσμος ζει στη μνήμη ως το λύσιμο. Διακόπτης: GN_G_ROWS=0.
+export const PENDING_G = "P";
+/** Ο τίτλος δεν είναι μόνο «- domain» (όρος 1 του 8183· ίδιος κανόνας με το `gRowAllowed` του Worker). */
+export const hasRealTitle = (title) => (title ?? "").replace(/(?:^|\s+)-\s+[^-]*$/, "").trim() !== "";
+
 /** Πόσα νεότερα του φορτίου κρατά ο Worker (`AGGREGATOR_ITEMS_PER_POST`). Μόνο
  * αυτά ελέγχονται και αναλύονται· ό,τι πέφτει πιο κάτω δεν μπαίνει στη βάση, και
  * αν ανέβει αργότερα, η D1 θα πει τότε αν το έχει. */
@@ -193,7 +206,7 @@ export async function resolvePrimaryLinks({ source, xml, memo, ctx, today, resol
  * Χάρτης 7290/7293: ΠΡΩΤΟ ΜΙΣΟ. Μνήμη και D1 για τα νεότερα ενός κύριου στόχου,
  * χωρίς κανένα αίτημα στο Google. Γυρίζει την ουρά όσων θέλουν ανάλυση.
  */
-export async function planPrimary({ source, xml, memo, today, known }) {
+export async function planPrimary({ source, xml, memo, today, known, gRows = false }) {
   const cold = !Object.hasOwn(memo.t, source);
   if (cold) memo.t[source] = {};
   const entries = memo.t[source];
@@ -210,6 +223,7 @@ export async function planPrimary({ source, xml, memo, today, known }) {
   // δεν λυθεί, μένει πίσω (Ε1). Αν η D1 δεν απαντήσει, ΚΑΙ τα «G» μένουν πίσω.
   // Κανόνας: ΣΥΝΔΕΣΜΟΣ GOOGLE ΦΕΥΓΕΙ ΜΟΝΟ ΑΝ Η D1 ΤΟΝ ΕΧΕΙ ΣΕ ΑΥΤΟ ΤΟ RUN.
   const recheck = [];
+  const upgrade = [];
   let reused = 0;
   primaryItems(xml).forEach((it, pos) => {
     if (seen.has(it.link)) return;
@@ -220,6 +234,9 @@ export async function planPrimary({ source, xml, memo, today, known }) {
       e[1] = today;
       if (e[0] === KEEP_GOOGLE) {
         if (pos < RESOLVE_WINDOW) recheck.push({ link: it.link, key });
+      } else if (e[0] === PENDING_G) {
+        // Έφυγε ήδη με Google· τώρα ψάχνει τη διεύθυνση του εκδότη, μετά από όλα τα ζωντανά.
+        if (gRows && pos < RESOLVE_WINDOW) upgrade.push({ link: it.link, key, title: it.title, at: it.t, late: true, up: true });
       } else if (pos < RESOLVE_WINDOW) reused++;
       return;
     }
@@ -248,10 +265,10 @@ export async function planPrimary({ source, xml, memo, today, known }) {
   );
   const queue = checkFailed
     ? []
-    : [...fresh.filter((f) => !stored.has(f.link)), ...gone];
+    : [...fresh.filter((f) => !stored.has(f.link)), ...gone, ...upgrade];
   return {
     source, xml, entries, cold, fresh, stored, checkFailed, reused,
-    recheck: recheck.length, gone, confirmed,
+    recheck: recheck.length, gone, confirmed, gRows, upgrade,
     queue, attempted: queue.length, got: new Map(), failures: 0, refusedHere: 0,
   };
 }
@@ -307,16 +324,28 @@ export function finalizePrimary(plan, ctx, today) {
   const gone = plan.gone ?? [];
   // Χωρίς απάντηση της D1 δεν καταγράφεται τίποτα: το επόμενο run ξαναρωτά.
   // Ε1: γράφεται ΜΟΝΟ ό,τι αποφασίστηκε (διεύθυνση εκδότη ή «η D1 το έχει»).
+  let gSent = 0;
+  const withGn = new Set();
   if (!checkFailed) {
     for (const f of fresh) {
       if (stored.has(f.link)) entries[f.key] = [KEEP_GOOGLE, today];
       else if (got.has(f.link)) entries[f.key] = [got.get(f.link), today];
+      // 8183: πηγή άρνησης, άλυτο, με τίτλο ⇒ φεύγει με Google και περιμένει το λύσιμο.
+      else if (plan.gRows && hasRealTitle(f.title)) {
+        entries[f.key] = [PENDING_G, today];
+        gSent++;
+      }
     }
     // 2Α: ένα «G» που χάθηκε από τη D1 γράφεται ξανά ΜΟΝΟ με διεύθυνση εκδότη.
     for (const f of gone) if (got.has(f.link)) entries[f.key] = [got.get(f.link), today];
+    for (const f of plan.upgrade ?? []) {
+      if (!got.has(f.link)) continue;
+      entries[f.key] = [got.get(f.link), today];
+      withGn.add(f.key);
+    }
   }
 
-  const { xml: out, held } = holdUnresolved(plan.xml, entries, plan.confirmed ?? null);
+  const { xml: out, held } = holdUnresolved(plan.xml, entries, plan.confirmed ?? null, withGn);
 
   // Ό,τι έμεινε στην ουρά δεν ρωτήθηκε ποτέ: λόγω στάσης ή λόγω ταβανιού.
   const notTried = plan.queue.length;
@@ -332,7 +361,11 @@ export function finalizePrimary(plan, ctx, today) {
   ctx.recheck += plan.recheck ?? 0;
   ctx.recheckGone += gone.length;
   ctx.held += held;
+  ctx.gSent = (ctx.gSent ?? 0) + gSent;
+  ctx.gUpgraded = (ctx.gUpgraded ?? 0) + withGn.size;
   return {
+    gSent,
+    gUpgraded: withGn.size,
     xml: out,
     held,
     cold: plan.cold,
@@ -356,12 +389,17 @@ export function finalizePrimary(plan, ctx, today) {
  * Τα στοιχεία χωρίς σύνδεσμο Google δεν αγγίζονται. Με `{}` βγάζει κάθε στοιχείο
  * Google: αυτό κάνει το relay.mjs όταν η ανάλυση σπάσει.
  */
-export function holdUnresolved(xml, entries, confirmed = null) {
+export function holdUnresolved(xml, entries, confirmed = null, withGn = null) {
   let held = 0;
   const out = xml.replace(ITEM_BLOCK, (block) => {
     const l = block.match(LINK);
     if (!l || !GN_LINK.test(l[1])) return block;
     const u = entries[memoKey(l[1])]?.[0];
+    // 8183: έφυγε (ή ξαναφεύγει) με Google· ο Worker το αναγνωρίζει από το url.
+    if (u === PENDING_G) return block;
+    // 8183: λύθηκε τώρα ένα «P»: διεύθυνση εκδότη ΚΑΙ ο σύνδεσμος Google με τον οποίο μπήκε.
+    if (withGn?.has(memoKey(l[1])) && typeof u === "string" && u)
+      return block.split(l[1]).join(escapeXml(u)).replace(/<\/item>\s*$/i, `<gn>${l[1]}</gn></item>`);
     // 2Α: με `confirmed`, «G» φεύγει ΜΟΝΟ αν η D1 το επιβεβαίωσε σε αυτό το run.
     if (u === KEEP_GOOGLE && (!confirmed || confirmed.has(memoKey(l[1])))) return block;
     if (u === KEEP_GOOGLE) {

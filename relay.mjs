@@ -444,6 +444,8 @@ async function relayOne(t) {
  */
 const waveLeftovers = [];
 let ownSkipped = 0;
+/** Χάρτης 8183 (link-memo.mjs, PENDING_G): γραμμές «G» για στόχους `gRow`. Διακόπτης: GN_G_ROWS=0. */
+const G_ROWS = process.env.GN_G_ROWS !== "0";
 async function relayPrimaries(primaries, log) {
   const preps = await runPool(primaries, CONCURRENCY, async (t) => {
     try {
@@ -463,7 +465,7 @@ async function relayPrimaries(primaries, log) {
       ownSkipped += have.own;
       p.skipped = pre.dropped;
       p.payload = have.xml;
-      p.plan = await planPrimary({ source: p.t.source, xml: p.payload, memo, today, known: knownLinks });
+      p.plan = await planPrimary({ source: p.t.source, xml: p.payload, memo, today, known: knownLinks, gRows: G_ROWS && p.t.gRow === true });
     } catch (e) {
       p.planError = e;
     }
@@ -510,6 +512,8 @@ async function relayPrimaries(primaries, log) {
         (r.stored > 0 ? `, ${r.stored} ήδη στη D1` : "") +
         (r.reused > 0 ? `, ${r.reused} από τη μνήμη` : "") +
         (r.recheckGone > 0 ? `, ${r.recheckGone} «G» χάθηκαν από τη D1 (2Α)` : "") +
+        (r.gSent > 0 ? `, ${r.gSent} φεύγουν με Google (G)` : "") +
+        (r.gUpgraded > 0 ? `, ${r.gUpgraded} G λύθηκαν` : "") +
         (r.cold ? ", πρώτη φορά στη μνήμη" : "");
     if (p.own > 0) p.resolvedNote += `, ${p.own} τα έχουμε από τη ροή του εκδότη`;
     if (p.skipped > 0) p.resolvedNote += `, ${p.skipped} όχι άρθρα πριν από την ανάλυση`;
@@ -728,6 +732,7 @@ console.log(
     (memoPurged > 0 ? `σβήστηκαν ${memoPurged} «κρατά Google» της μνήμης v1 · ` : "") +
     `ήδη στη D1 ${gn.stored}` +
     ` · «G» ξαναρωτήθηκαν ${gn.recheck}, χάθηκαν από τη D1 ${gn.recheckGone}` +
+    ` · γραμμές G (8183): στάλθηκαν ${gn.gSent ?? 0}, λύθηκαν ${gn.gUpgraded ?? 0}` +
     (gn.checkFailed > 0 ? ` · έλεγχος D1 ΑΠΕΤΥΧΕ σε ${gn.checkFailed} στόχους` : "") +
     ` · αναλύσεις ${gn.calls}/${GN_PRIMARY_RESOLVE_CAP} (≤${2 * gn.calls} αιτήματα, κυκλικά, run ${RUN_NUMBER}) · ` +
     `στάση 429/503: ${gn.refused ? `ΝΑΙ ${gn.refusedAt}Z` : "όχι"}`,

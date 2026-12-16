@@ -10,7 +10,7 @@
  * ⛔ ΔΗΜΟΣΙΟ αποθετήριο: στο log μόνο πλήθη.
  */
 import { BATCH, payloadOf } from "./gn-gap.mjs";
-import { isLateTitle } from "./link-memo.mjs";
+import { isLateTitle, PENDING_G } from "./link-memo.mjs";
 
 /** Κυκλικά: το 1ο κάθε πηγής, μετά το 2ο. Όλα τα `late` μετά από όλα τα κανονικά. */
 export function roundRobin(lists) {
@@ -76,9 +76,12 @@ export async function spareLive({ plans, ctx, today, resolve, post, deadline = I
         ctx.failures++;
         return;
       }
+      // 8183: είχε φύγει με Google («P»): μαζί και ο σύνδεσμος, για να αλλάξει η ΙΔΙΑ γραμμή.
+      const wasG = it.plan.entries[it.key]?.[0] === PENDING_G;
       it.plan.entries[it.key] = [url, today];
       ctx.resolved++;
-      add(ready, it.plan.source, { t: it.title, u: url, at: it.at });
+      if (wasG) ctx.gUpgraded = (ctx.gUpgraded ?? 0) + 1;
+      add(ready, it.plan.source, { t: it.title, u: url, at: it.at, ...(wasG ? { g: it.link } : {}) });
     },
   });
   ctx.calls += w.calls;

@@ -105,9 +105,11 @@ export function enqueue(state, item, xml, memoEntries = {}) {
 }
 
 /** Φορτίο RSS με τη διεύθυνση του εκδότη και την ημερομηνία του Google· χωρίς περίληψη. Τίτλοι ήδη σε μορφή XML. */
+const esc = (u) => u.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+/** `g` (χάρτης 8183): ο σύνδεσμος Google όπως ήρθε στο XML, ήδη σε μορφή XML. */
 export const payloadOf = (items) =>
   `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>gap</title>${items
-    .map((i) => `<item><title>${i.t}</title><link>${i.u.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</link><pubDate>${new Date(i.at).toUTCString()}</pubDate></item>`)
+    .map((i) => `<item><title>${i.t}</title><link>${esc(i.u)}</link><pubDate>${new Date(i.at).toUTCString()}</pubDate>${i.g ? `<gn>${i.g}</gn>` : ""}</item>`)
     .join("")}</channel></rss>`;
 
 /**
