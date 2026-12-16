@@ -31,6 +31,13 @@
     "wideUrl": "https://news.google.com/rss/search?q=site%3Adimokratis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
   },
   {
+    "source": "Διαβούλευση",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Adiavouleusi.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://diavouleusi.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Adiavouleusi.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el"
+  },
+  {
     "source": "Ελευθερία Καλαμάτας",
     "kind": "sitemap",
     "url": "https://eleftheriaonline.gr/component/jmap/sitemap/gnews?format=gnews",
