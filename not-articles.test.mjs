@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RULES, dropByTitleOrMemo, dropByUrl, forPost, isNotArticleTitle, isNotArticleUrl } from "./not-articles.mjs";
+import { RULES, dropByTitleOrMemo, dropByUrl, forPost, isListingTitle, isNotArticleTitle, isNotArticleUrl } from "./not-articles.mjs";
 import { memoKey } from "./link-memo.mjs";
 
 const item = (title, link) => `<item><title>${title}</title><link>${link}</link><pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate></item>`;
@@ -113,4 +113,54 @@ test("Insomnia: σελίδες χωρίς τίτλο, με σκέτο αριθμ
   for (const t of ["- Insomnia.gr", " - Insomnia.gr", "9 - Insomnia.gr", "0 - Insomnia.gr", "padelis100 - Insomnia.gr - Insomnia.gr"]) assert.equal(isNotArticleTitle("Insomnia", t), true, t);
   for (const t of ["Ξανά αποκλεισμοί κατά λάθος στο Xbox, αυτή τη φορά για ένα achievement του GTA 6 - Insomnia.gr", "2026 - Insomnia.gr: ο απολογισμός - Insomnia.gr", "Android 18 - Insomnia.gr", ""]) assert.equal(isNotArticleTitle("Insomnia", t), false, t);
   assert.equal(isNotArticleTitle("Gavros", "- gavros.gr"), false);
+});
+
+// Χάρτης 8205: γενικός κανόνας τίτλων καταλόγου σε ΚΑΘΕ πηγή Google, στη μορφή «… - Εκδότης».
+test("κατάλογοι από τον τίτλο σε κάθε πηγή: Archives, Αρχεία, Σελίδα N, Tag:/Ετικέτες |", () => {
+  for (const t of [
+    "ΟΔΙΚΕΣ Archives - Metafores Press",
+    "ΤΟΥΡΙΣΜΟΣ Archives - Σελίδα 8971 από 8972 - money-tourism.gr",
+    "ΚΑΒΑΛΑ Archives | Σελίδα 1061 από 1061 - ENA",
+    "hotel Archives - ΧΡΗΜΑ &amp; ΤΟΥΡΙΣΜΟΣ money-tourism.gr - money-tourism.gr",
+    "MMM Αρχεία - Metafores Press",
+    "πολιτική Αρχεία - ΕΦΗΜΕΡΙΔΑ ΚΟΖΑΝΗ",
+    "Ειδήσεις τώρα - σελίδα 31419/31419 - Newsbeast",
+    "ΑΣΤΥΝΟΜΙΚΑ - Σελίδα 766 από 766 - Seleo.gr",
+    "Σελίδα 2282 - money-tourism.gr",
+    "ΟΛΕΣ ΟΙ ΕΙΔΗΣΕΙΣ – Σελίδα 959 - ΤΥΠΟΣ ΧΑΛΚΙΔΙΚΗΣ",
+    "Όλες οι ειδήσεις – Σελίδα 8711 - economico.gr",
+    "Tag: Rizos Resorts - money-tourism.gr",
+    "Author: Ένας Συντάκτης - Inbusiness News",
+    "Ετικέτα: εξεταστική - καρφιτσα",
+    "Κατηγορία: Τοπικά - Σελίδα 4092 - Γεγονότα",
+    "Ετικέτες | Φωτοβολταϊκά - energypress.gr",
+  ]) {
+    assert.equal(isListingTitle(t), true, t);
+    assert.equal(isNotArticleTitle("Πηγή χωρίς δικό της κανόνα", t), true, t);
+  }
+});
+
+test("κατάλογοι: ΔΕΝ κόβονται άρθρα που απλώς μιλούν για αρχεία, ετικέτες ή κατηγορίες", () => {
+  for (const t of [
+    "Το αρχείο του συγγραφέα στα Γενικά Αρχεία του Κράτους - Reader",
+    "Συνελήφθη 52χρονος, βρέθηκαν εκατοντάδες αρχεία - Seleo",
+    "Νέα αρχεία από το Πεντάγωνο για τα UFO - Κοινή Γνώμη",
+    "Η τέχνη του αρχείου στη συνάντηση \"Art in the Archive\" - Athinorama",
+    "Marathon: Το Cryo Archive αποκτά PvE Expeditions - Enternity",
+    "TAG GREECE: Νέα πρωτοβουλία του Υπουργείου Τουρισμού - money-tourism.gr",
+    "TAG Heuer - Insomnia.gr",
+    "Κατηγορία Α΄: Η ΑΕΛ οδηγεί την κούρσα - Kathimerini Cyprus",
+    "Κατηγορία για κακούργημα στους δράστες - APE-MPE",
+    "Ετικέτα ποιότητας eTwinning στο 4ο Δημοτικό - AgrinioPress",
+    "Ετικέτα ελαστικού: Γιατί δεν σου λέει όλη την αλήθεια - Autotriti",
+    "Τα 10 βιβλία της χρονιάς, σελίδα προς σελίδα - BookPress",
+    "Τι έγραφε για την ΑΕΚ η εφημερίδα στη σελίδα 3 - Gazzetta",
+    "",
+  ]) assert.equal(isListingTitle(t), false, t);
+});
+
+test("κατάλογοι: φεύγουν ΠΡΙΝ από την ανάλυση, σε πηγή χωρίς δικό της κανόνα", () => {
+  const r = dropByTitleOrMemo("Thesstoday", feed(item("κατανάλωση αλκοόλ Archives - Thesstoday", G("CBMiA")), item("Κανονικό άρθρο για τη Θεσσαλονίκη - Thesstoday", G("CBMiB"))));
+  assert.equal(r.dropped, 1);
+  assert.equal(r.left, 1);
 });

@@ -66,8 +66,25 @@ export function isNotArticleUrl(source, url) {
   return Boolean(r && (r.path?.test(u.pathname) || r.query?.test(q)));
 }
 
+/**
+ * ΣΕ ΚΑΘΕ ΠΗΓΗ GOOGLE: τίτλοι σελίδων καταλόγου (χάρτης 8195γ/8205, 16/12/2026). Μετρημένο στη D1,
+ * 59 πηγές Google, 90 ημέρες: 559 από 216.200 τίτλους, όλοι κατάλογοι από ανάγνωση· 7 ημέρες σε 655
+ * πηγές: 14, όλοι σε πηγές Google. Ο τίτλος του Google έχει στο τέλος « - Εκδότης», γι' αυτό
+ * το «Archives»/«Αρχεία»/«Σελίδα N» επιτρέπεται και πριν από - – | /.
+ * ⛔ ΟΧΙ «αρχεία» με μικρό (ειδήσεις για αρχεία), ΟΧΙ «TAG GREECE:» (χρειάζεται «Tag:» σκέτο),
+ * ΟΧΙ «Κατηγορία Α΄:» (το «:» πρέπει να ακολουθεί αμέσως).
+ */
+export const LISTING_TITLES = [
+  /\bArchives\s*(?:$|[-–|/])/i,
+  /\sΑρχεία\s*(?:$|[-–|/])/,
+  /(?:^|[-–|]\s*)Σελίδα\s+\d+(?:\s*(?:από|\/)\s*\d+)?\s*(?:$|[-–|])/i,
+  /^\s*(?:Tag|Tags|Author|Category|Ετικέτα|Ετικέτες|Κατηγορία)\s*[:|]/i,
+];
+
+export const isListingTitle = (title) => LISTING_TITLES.some((re) => re.test(title));
+
 export const isNotArticleTitle = (source, title) =>
-  Boolean(Object.hasOwn(RULES, source) && RULES[source].title?.test(title));
+  Boolean(Object.hasOwn(RULES, source) && RULES[source].title?.test(title)) || isListingTitle(title);
 
 const ITEM = /<item\b[\s\S]*?<\/item>/gi;
 const text = (block, tag) =>
