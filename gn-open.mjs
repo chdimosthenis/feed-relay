@@ -9,6 +9,25 @@ import { honestHeaders } from "./honest-headers.mjs";
 import { primaryItems } from "./link-memo.mjs";
 
 const SOURCES = ["Liberal.gr", "OTA VOICE", "Imerisia"];
+// Χάρτης 8188: προέλεγχος της Διαβούλευσης. Με DOMAIN μόνο αυτό: πλήθη σε 1d/7d και ηλικία του νεότερου.
+if (process.env.DOMAIN) {
+  const q = (w) => `https://news.google.com/rss/search?q=site%3A${encodeURIComponent(process.env.DOMAIN)}%20when%3A${w}&hl=el&gl=GR&ceid=GR:el`;
+  const res = {};
+  for (const w of ["1d", "7d"]) {
+    const r = await fetch(q(w), { headers: honestHeaders("rss"), signal: AbortSignal.timeout(20000) });
+    const it = r.ok ? primaryItems(await r.text()) : [];
+    const newest = it.length && Number.isFinite(it[0].t) ? ((Date.now() - it[0].t) / 3_600_000).toFixed(1) : "-";
+    console.log(`${process.env.DOMAIN} ${w}: HTTP ${r.status}, στοιχεία ${it.length}, νεότερο πριν από ${newest} ώρες, με τίτλο ${it.filter((x) => x.title.replace(/(?:^|\s+)-\s+[^-]*$/, "").trim()).length}`);
+    res[w] = it.map((x) => ({ title: x.title, t: x.t }));
+    if (r.status === 429 || r.status === 503) break;
+    await new Promise((ok) => setTimeout(ok, 3000));
+  }
+  const key = randomBytes(32), iv = randomBytes(12), c = createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([c.update(JSON.stringify(res)), c.final()]);
+  const pem = Buffer.from(process.env.PUBKEY, "base64").toString();
+  writeFileSync("out.bin", JSON.stringify({ k: publicEncrypt(pem, key).toString("base64"), iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), body: body.toString("base64") }));
+  process.exit(0);
+}
 const targets = JSON.parse(readFileSync("targets.json", "utf8"));
 const idOf = (l) => (l.match(/\/articles\/([^?]+)/) ?? [])[1] ?? l;
 const norm = (s) => s.replace(/\s+-\s+[^-]*$/, "").replace(/\s+/g, " ").trim().toLowerCase();

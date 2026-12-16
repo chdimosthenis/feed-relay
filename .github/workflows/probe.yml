@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       pubkey: { required: true, type: string }
+      domain: { required: false, type: string, default: "" }
 
 permissions:
   contents: read
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with: { path: gn-links.json, key: gn-links-none, restore-keys: gn-links- }
-      - env: { PUBKEY: "${{ inputs.pubkey }}" }
+      - env: { PUBKEY: "${{ inputs.pubkey }}", DOMAIN: "${{ inputs.domain }}" }
         run: node gn-open.mjs
       - uses: actions/upload-artifact@v4
         with: { name: gnopen-enc, path: out.bin, retention-days: 1 }
