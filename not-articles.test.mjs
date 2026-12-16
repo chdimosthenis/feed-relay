@@ -159,6 +159,17 @@ test("κατάλογοι: ΔΕΝ κόβονται άρθρα που απλώς �
   ]) assert.equal(isListingTitle(t), false, t);
 });
 
+test("κατάλογοι (8207): άρθρο για τα Γενικά Αρχεία ΔΕΝ κόβεται", () => {
+  for (const t of ["Νέα ψηφιοποίηση στα Γενικά Αρχεία - ertnews.gr", "Στα Γενικά Αρχεία - ertnews.gr", "Ιστορικά Αρχεία - Reader", "Μια συζήτηση για τα κρατικά αρχεία - Reader"])
+    assert.equal(isListingTitle(t), false, t);
+});
+
+test("κατάλογοι (8207): άρθρο για τα National Archives ΔΕΝ κόβεται, ούτε μακρύς τίτλος που τελειώνει σε Archives", () => {
+  for (const t of ["Trump and the National Archives - Liberal.gr", "National Archives - Liberal.gr", "State Archives - Reuters", "Πώς η Βρετανία άνοιξε τα μυστικά της στα Archives - Liberal.gr"])
+    assert.equal(isListingTitle(t), false, t);
+  assert.equal(isListingTitle("luxury tourism Mediterranean Archives - money-tourism.gr"), true);
+});
+
 test("κατάλογοι: φεύγουν ΠΡΙΝ από την ανάλυση, σε πηγή χωρίς δικό της κανόνα", () => {
   const r = dropByTitleOrMemo("Thesstoday", feed(item("κατανάλωση αλκοόλ Archives - Thesstoday", G("CBMiA")), item("Κανονικό άρθρο για τη Θεσσαλονίκη - Thesstoday", G("CBMiB"))));
   assert.equal(r.dropped, 1);
