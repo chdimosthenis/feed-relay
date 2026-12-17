@@ -18,18 +18,18 @@ function poster(failFor = null) {
   return { posts, post: async (s, p) => { if (s === failFor) throw new Error("x"); posts.push([s, (p.match(/<item>/g) ?? []).length, p]); } };
 }
 
-test("στέλνει ως G μόνο πηγές gRow, με τίτλο, νεότερα πρώτα κυκλικά, ως perRun· καμία ανάλυση", async () => {
+test("στέλνει ως G μόνο πηγές gRow, με τίτλο, παλαιότερα πρώτα κυκλικά, ως perRun· καμία ανάλυση", async () => {
   const record = rec({ "Liberal.gr": [["l1", 1], ["l2", 2], ["l3", 3, "- liberal.gr"]], Reader: [["r1", 5]], Taxheaven: [["t1", 9]] });
   const p = poster();
   const r = await gBacklog({ record, gRowSources: G, post: p.post, perRun: 2, maxTotal: 200, nowMs: 7 });
   assert.equal(r.sent, 2);
   assert.deepEqual(p.posts.map(([s, n]) => [s, n]).sort(), [["Liberal.gr", 1], ["Reader", 1]]);
-  assert.ok(p.posts.find(([s]) => s === "Liberal.gr")[2].includes(`<link>${L("l2").replace(/&/g, "&amp;")}</link>`), "url = ο σύνδεσμος Google, το νεότερο πρώτο");
+  assert.ok(p.posts.find(([s]) => s === "Liberal.gr")[2].includes(`<link>${L("l1").replace(/&/g, "&amp;")}</link>`), "url = ο σύνδεσμος Google, το παλαιότερο πρώτο");
   assert.ok(!p.posts.some(([, , x]) => x.includes("<gn>")), "χωρίς <gn>");
-  assert.equal(record.dropped["Liberal.gr"][memoKey(L("l2"))].g, 7, "μένει στην ουρά με σημάδι g");
+  assert.equal(record.dropped["Liberal.gr"][memoKey(L("l1"))].g, 7, "μένει στην ουρά με σημάδι g");
   assert.equal(record.dropped.Taxheaven[memoKey(L("t1"))].g, undefined, "πηγή χωρίς gRow: τίποτα");
   assert.equal(record.gBacklogSent, 2);
-  assert.equal(r.waiting, 1, "l1· το l3 χωρίς τίτλο δεν μετρά");
+  assert.equal(r.waiting, 1, "l2· το l3 χωρίς τίτλο δεν μετρά");
 });
 
 test("δόσεις: maxTotal σταματά συνολικά, ακόμη και με μεγάλο perRun· τα ήδη G δεν ξαναστέλνονται", async () => {
@@ -83,4 +83,14 @@ test("relay.mjs: η ουρά G τρέχει ΚΑΙ μετά από 429 (έξω �
   assert.ok(spare > 0 && back > spare && back < save, "μετά το περίσσευμα, πριν γραφτεί η ουρά");
   assert.match(src, /const G_BACKLOG = Number\(process\.env\.GN_G_BACKLOG\) \|\| 0;/);
   assert.match(src, /maxTotal: Number\(process\.env\.GN_G_BACKLOG_MAX\) \|\| 0/);
+});
+
+test("8247: σειρά = η σειρά που πετά το όριο των 200 (παλαιότερο `at` πρώτο, μετά `pub`), κυκλικά ανά πηγή", async () => {
+  const record = rec({ "Liberal.gr": [["new", 50], ["old", 10], ["mid", 30]], Reader: [["r2", 40], ["r1", 5]] });
+  record.dropped["Liberal.gr"][memoKey(L("new"))].at = T0 - 3 * 86400000;
+  record.dropped["Liberal.gr"][memoKey(L("old"))].at = T0 - 1 * 86400000;
+  const p = poster();
+  await gBacklog({ record, gRowSources: G, post: p.post, perRun: 3, maxTotal: 99, nowMs: 1 });
+  const sentKeys = Object.entries(record.dropped).flatMap(([s, e]) => Object.values(e).filter((d) => d.g).map((d) => `${s}:${d.link.match(/articles\/([^?]+)/)[1]}`));
+  assert.deepEqual(sentKeys.sort(), ["Liberal.gr:new", "Liberal.gr:old", "Reader:r1"].sort(), "Liberal: πρώτα το παλαιότερο at (new), μετά old· Reader: πρώτα r1");
 });

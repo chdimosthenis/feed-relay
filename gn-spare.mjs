@@ -133,6 +133,7 @@ export async function spareDropped({ record, memo, ctx, today, resolve, post, pe
  * μόνο αποστολή στον fetcher με τον σύνδεσμο Google ως url (ο fetcher κρατά τον κανόνα άρνησης,
  * τίτλου και δίδυμου ±12h). Το στοιχείο ΜΕΝΕΙ στην ουρά με `g`: αν αργότερα αναλυθεί από το
  * περίσσευμα, φεύγει με `<gn>` και η ίδια γραμμή παίρνει τη διεύθυνση του εκδότη.
+ * Σειρά: τα παλαιότερα πρώτα (`at`, μετά `pub`), κυκλικά ανά πηγή (χάρτης 8247).
  * Δόσεις: `perRun` ανά run και `maxTotal` συνολικά (μετρητής `record.gBacklogSent`). 0 = κλειστό.
  */
 export async function gBacklog({ record, gRowSources, post, perRun, maxTotal, nowMs }) {
@@ -145,7 +146,8 @@ export async function gBacklog({ record, gRowSources, post, perRun, maxTotal, no
       Object.entries(e)
         .filter(([, d]) => !d.g && !d.u && Number.isFinite(d.pub) && hasRealTitle(d.title))
         .map(([key, d]) => ({ source, key, d }))
-        .sort((a, b) => b.d.pub - a.d.pub),
+        // 8247: ΠΑΛΑΙΟΤΕΡΑ ΠΡΩΤΑ, με τη σειρά που τα πετά το όριο των 200 (saveDropped: `at`).
+        .sort((a, b) => (a.d.at ?? 0) - (b.d.at ?? 0) || a.d.pub - b.d.pub),
     );
   r.waiting = lists.reduce((n, l) => n + l.length, 0);
   if (room <= 0 || r.waiting === 0) return r;
