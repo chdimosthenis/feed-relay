@@ -93,7 +93,7 @@ import { fairOrder, runPool } from "./fair-order.mjs";
 import { parsePause, parseWaves, runWaves } from "./gn-waves.mjs";
 import { loadDropped, noteSource, saveDropped } from "./gn-dropped.mjs";
 import { gapLine, loadGap, parsePlan, runGap, saveGap } from "./gn-gap.mjs";
-import { spareDropped, spareLine, spareLive } from "./gn-spare.mjs";
+import { gBacklog, gBacklogLine, spareDropped, spareLine, spareLive } from "./gn-spare.mjs";
 import { dropByTitleOrMemo, forPost } from "./not-articles.mjs";
 
 const MAX_PAYLOAD = 1_900_000;
@@ -702,6 +702,25 @@ if (!FAST && !googleBroke) {
     } catch (e) {
       console.error(`gn-gap.json ΔΕΝ ΓΡΑΦΤΗΚΕ: ${e.name}`);
     }
+  }
+}
+
+// ── Η ΟΥΡΑ ΩΣ G (gn-spare.mjs gBacklog, χάρτης 8245) ── Χωρίς Google, άρα και μετά από 429.
+// GN_G_BACKLOG = ανά run, GN_G_BACKLOG_MAX = συνολικά. Κλειστό με GN_G_ROWS=0 ή χωρίς τιμή.
+const G_BACKLOG = Number(process.env.GN_G_BACKLOG) || 0;
+if (!FAST && G_ROWS && G_BACKLOG > 0) {
+  try {
+    const r = await gBacklog({
+      record: gnDropped,
+      gRowSources: new Set(ALL_TARGETS.filter((t) => t.gRow === true).map((t) => t.source)),
+      post: (source, payload) => postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
+      perRun: G_BACKLOG,
+      maxTotal: Number(process.env.GN_G_BACKLOG_MAX) || 0,
+      nowMs: Date.now(),
+    });
+    console.log(gBacklogLine(r));
+  } catch (e) {
+    console.error(`gn-backlog: ${e.name}`);
   }
 }
 
