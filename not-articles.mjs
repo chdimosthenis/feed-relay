@@ -49,8 +49,11 @@ export const RULES = {
   "AgrinioNews": { path: /^\/(kideies|xristika|protoselida-efimeridon)\/?$/i },
 };
 
-/** Σε κάθε πηγή Google: αρχεία και ανεβασμένα έγγραφα. */
-const FILE = /\.(pdf|docx?|xlsx?|jpe?g|png)$|^\/wp-content\/uploads\//i;
+/**
+ * Σε κάθε πηγή Google: αρχεία και ανεβασμένα έγγραφα. Χάρτης 8232 (17/12/2026): και το
+ * `generate-post-pdf.php?id=N` (εκτύπωση PDF του ίδιου άρθρου), Metafores ×4 στη μαρτυρία των G.
+ */
+const FILE = /\.(pdf|docx?|xlsx?|jpe?g|png)$|^\/wp-content\/uploads\/|\/generate-post-pdf\.php$/i;
 
 export function isNotArticleUrl(source, url) {
   let u;

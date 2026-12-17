@@ -175,3 +175,11 @@ test("κατάλογοι: φεύγουν ΠΡΙΝ από την ανάλυση, 
   assert.equal(r.dropped, 1);
   assert.equal(r.left, 1);
 });
+
+test("χάρτης 8232: το generate-post-pdf.php είναι εκτύπωση του ίδιου άρθρου, όχι άρθρο", () => {
+  assert.equal(isNotArticleUrl("Metafores Press", "https://www.metaforespress.gr/generate-post-pdf.php?id=12345"), true);
+  assert.equal(isNotArticleUrl("Οποιαδήποτε", "https://example.gr/generate-post-pdf.php?id=1"), true);
+  assert.equal(isNotArticleUrl("Metafores Press", "https://www.metaforespress.gr/odikes/arthro-gia-pdf-ekdoseis/"), false);
+  const r = dropByUrl("Metafores Press", feed(item("Άρθρο", "https://www.metaforespress.gr/generate-post-pdf.php?id=9"), item("Άρθρο", "https://www.metaforespress.gr/odikes/arthro/")));
+  assert.equal(r.dropped, 1);
+});
