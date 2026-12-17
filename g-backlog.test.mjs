@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gBacklog, gBacklogLine, spareDropped } from "./gn-spare.mjs";
-import { memoKey, newRunContext } from "./link-memo.mjs";
+import { finalizePrimary, gSeenTwin, memoKey, newRunContext } from "./link-memo.mjs";
 
 const L = (s) => `https://news.google.com/rss/articles/${s}?oc=5`;
 const T0 = Date.parse("2026-12-15T12:00:00Z");
@@ -82,7 +82,11 @@ test("relay.mjs: η ουρά G τρέχει ΚΑΙ μετά από 429 (έξω �
   const save = src.indexOf("saveDropped(GN_DROPPED_FILE");
   assert.ok(spare > 0 && back > spare && back < save, "μετά το περίσσευμα, πριν γραφτεί η ουρά");
   assert.match(src, /const G_BACKLOG = Number\(process\.env\.GN_G_BACKLOG\) \|\| 0;/);
-  assert.match(src, /maxTotal: Number\(process\.env\.GN_G_BACKLOG_MAX\) \|\| 0/);
+  assert.match(src, /maxTotal: process\.env\.GN_G_BACKLOG_MAX \? Number\(process\.env\.GN_G_BACKLOG_MAX\) : Infinity/);
+  assert.match(src, /ctx: gn,/);
+  const yml = readFileSync(new URL("./.github/workflows/relay.yml", import.meta.url), "utf8");
+  assert.match(yml, /GN_G_BACKLOG: "400"/);
+  assert.doesNotMatch(yml, /GN_G_BACKLOG_MAX/, "8254: μόνιμη, χωρίς συνολικό όριο");
 });
 
 test("8247: σειρά = η σειρά που πετά το όριο των 200 (παλαιότερο `at` πρώτο, μετά `pub`), κυκλικά ανά πηγή", async () => {
@@ -93,4 +97,58 @@ test("8247: σειρά = η σειρά που πετά το όριο των 200 
   await gBacklog({ record, gRowSources: G, post: p.post, perRun: 3, maxTotal: 99, nowMs: 1 });
   const sentKeys = Object.entries(record.dropped).flatMap(([s, e]) => Object.values(e).filter((d) => d.g).map((d) => `${s}:${d.link.match(/articles\/([^?]+)/)[1]}`));
   assert.deepEqual(sentKeys.sort(), ["Liberal.gr:new", "Liberal.gr:old", "Reader:r1"].sort(), "Liberal: πρώτα το παλαιότερο at (new), μετά old· Reader: πρώτα r1");
+});
+
+// Χάρτης 8254: τα τρία πραγματικά διπλά G+G της 17/12 (δύο Google ID, ίδιο run, παράλληλα POST στον fetcher).
+const AGR = "Στην πανελλαδική κινητοποίηση της ΚΕΔΕ στην Αθήνα ο Δήμαρχος Αμφιλοχίας";
+const IM1 = "Αλλαγή πορείας για το τάνκερ του Θανάση Μαρτίνου: Στη Βραζιλία ξεφορτώνει το ρωσικό ντίζελ";
+const IM2 = "Revolut: «Χρυσώνουν» το διάβασμα οι Έλληνες γονείς - Στα 477 ευρώ το ετήσιο χαρτζιλίκι - Η Ημερησία";
+const G2 = new Set(["AgrinioPress", "Imerisia"]);
+
+test("8254: AgrinioPress και Imerisia — ένα G ανά πηγή + τίτλο ±12h, ακόμη κι αν πέφτουν σε άλλο φορτίο των 25", async () => {
+  // 30 στοιχεία της Imerisia ⇒ δύο φορτία· οι δίδυμοι στις θέσεις 0/26 και 1/27.
+  const im = Array.from({ length: 30 }, (_, i) => [`im${i}`, i, `Άρθρο ${i} - Ημερησία`]);
+  im[26] = ["im26", 0, `${IM1} - Ημερησία`];
+  im[0] = ["im0", 0, `${IM1} - Ημερησία`];
+  im[1] = ["im1", 1, `${IM2} - Ημερησία`];
+  im[27] = ["im27", 1, `${IM2} - Ημερησία`];
+  const record = rec({ AgrinioPress: [["a1", 0, `${AGR} - AgrinioPress`], ["a2", -4, `${AGR}  - AgrinioPress`]], Imerisia: im });
+  const p = poster();
+  const r = await gBacklog({ record, gRowSources: G2, post: p.post, perRun: 400, nowMs: 9, ctx: {} });
+  const sentTitles = p.posts.flatMap(([, , x]) => [...x.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]));
+  for (const t of [AGR, IM1, IM2]) assert.equal(sentTitles.filter((x) => x.startsWith(t)).length, 1, t);
+  assert.equal(r.twins, 3);
+  assert.equal(r.sent, 2 + 30 - 3);
+  const marked = Object.values(record.dropped).flatMap((e) => Object.values(e)).filter((d) => d.g === 9).length;
+  assert.equal(marked, 32, "και οι δίδυμοι μαρκάρονται g, για να μη ξαναδιαλεχτούν");
+  const again = await gBacklog({ record, gRowSources: G2, post: p.post, perRun: 400, nowMs: 10, ctx: {} });
+  assert.equal(again.sent + again.twins, 0);
+});
+
+test("8254: ίδιος τίτλος αλλά 13 ώρες μακριά ⇒ δύο άρθρα, φεύγουν και τα δύο", async () => {
+  const record = rec({ Imerisia: [["x1", 0, `${IM1} - Ημερησία`], ["x2", 13 * 60, `${IM1} - Ημερησία`]] });
+  const r = await gBacklog({ record, gRowSources: G2, post: poster().post, perRun: 9, nowMs: 1, ctx: {} });
+  assert.equal(r.sent, 2);
+  assert.equal(r.twins, 0);
+});
+
+test("8254: ζωντανή G του ίδιου run ⇒ ο δίδυμος της ουράς ΔΕΝ φεύγει (κοινό ctx.gSeen)", async () => {
+  const ctx = {};
+  const plan = {
+    source: "Imerisia", gRows: true, entries: {}, stored: new Set(), got: new Map(), checkFailed: false,
+    fresh: [{ link: L("live"), key: memoKey(L("live")), title: `${IM1} - Ημερησία`, at: T0 + 30 * 60000 }],
+    gone: [], upgrade: [], queue: [], attempted: 0, failures: 0, refusedHere: 0, xml: "<rss><channel></channel></rss>",
+  };
+  finalizePrimary(plan, ctx, 1);
+  const record = rec({ Imerisia: [["q", 0, `${IM1} - Ημερησία`], ["other", 1, "Άλλο θέμα - Ημερησία"]] });
+  const r = await gBacklog({ record, gRowSources: G2, post: poster().post, perRun: 9, nowMs: 1, ctx });
+  assert.equal(r.twins, 1);
+  assert.equal(r.sent, 1);
+});
+
+test("8254: το κλειδί αγνοεί « - Εκδότης» και τα διπλά κενά, όχι όμως πηγή", () => {
+  const ctx = {};
+  assert.equal(gSeenTwin(ctx, "A", `${AGR} - AgrinioPress`, 0), false);
+  assert.equal(gSeenTwin(ctx, "A", `${AGR.replace(/ /g, "  ")} - agriniopress.gr`, 3600_000), true);
+  assert.equal(gSeenTwin(ctx, "B", `${AGR} - B`, 0), false);
 });

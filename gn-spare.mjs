@@ -10,7 +10,7 @@
  * ⛔ ΔΗΜΟΣΙΟ αποθετήριο: στο log μόνο πλήθη.
  */
 import { BATCH, payloadOf } from "./gn-gap.mjs";
-import { hasRealTitle, isLateTitle, PENDING_G } from "./link-memo.mjs";
+import { gSeenTwin, hasRealTitle, isLateTitle, PENDING_G } from "./link-memo.mjs";
 
 /** Κυκλικά: το 1ο κάθε πηγής, μετά το 2ο. Όλα τα `late` μετά από όλα τα κανονικά. */
 export function roundRobin(lists) {
@@ -136,10 +136,10 @@ export async function spareDropped({ record, memo, ctx, today, resolve, post, pe
  * Σειρά: τα παλαιότερα πρώτα (`at`, μετά `pub`), κυκλικά ανά πηγή (χάρτης 8247).
  * Δόσεις: `perRun` ανά run και `maxTotal` συνολικά (μετρητής `record.gBacklogSent`). 0 = κλειστό.
  */
-export async function gBacklog({ record, gRowSources, post, perRun, maxTotal, nowMs }) {
+export async function gBacklog({ record, gRowSources, post, perRun, maxTotal = Infinity, nowMs, ctx = {} }) {
   const total = record.gBacklogSent ?? 0;
   const room = Math.min(perRun, Math.max(0, maxTotal - total));
-  const r = { sent: 0, failed: 0, total, waiting: 0 };
+  const r = { sent: 0, failed: 0, total, waiting: 0, twins: 0 };
   const lists = Object.entries(record.dropped)
     .filter(([source]) => gRowSources.has(source))
     .map(([source, e]) =>
@@ -151,8 +151,21 @@ export async function gBacklog({ record, gRowSources, post, perRun, maxTotal, no
     );
   r.waiting = lists.reduce((n, l) => n + l.length, 0);
   if (room <= 0 || r.waiting === 0) return r;
+  // 8254: ένα ανά πηγή + τίτλο + ±12h σε όλο το run (και μαζί με τις ζωντανές G του `ctx.gSeen`).
+  // Ο δίδυμος μαρκάρεται «g» ΧΩΡΙΣ αποστολή: δεν ξαναδιαλέγεται, και αν αναλυθεί αργότερα ο
+  // fetcher τον κάνει εκδότη ή τον κόβει ως γνωστό.
   const ready = new Map();
-  for (const it of roundRobin(lists).slice(0, room)) add(ready, it.source, { t: it.d.title, u: it.d.link, at: it.d.pub, key: it.key, it });
+  let picked = 0;
+  for (const it of roundRobin(lists)) {
+    if (picked >= room) break;
+    if (gSeenTwin(ctx, it.source, it.d.title, it.d.pub)) {
+      it.d.g = nowMs;
+      r.twins++;
+      continue;
+    }
+    add(ready, it.source, { t: it.d.title, u: it.d.link, at: it.d.pub, key: it.key, it });
+    picked++;
+  }
   const failed = new Set();
   r.sent = await send(ready, post, (source, x) => failed.add(`${source}|${x.key}`));
   r.failed = failed.size;
@@ -160,12 +173,12 @@ export async function gBacklog({ record, gRowSources, post, perRun, maxTotal, no
     for (const x of items) if (!failed.has(`${source}|${x.key}`)) x.it.d.g = nowMs;
   record.gBacklogSent = total + r.sent;
   r.total = record.gBacklogSent;
-  r.waiting -= r.sent;
+  r.waiting -= r.sent + r.twins;
   return r;
 }
 
 export const gBacklogLine = (r) =>
-  `ουρά G (8245): στάλθηκαν ${r.sent}${r.failed ? `, απέτυχαν ${r.failed}` : ""} · σύνολο ${r.total} · περιμένουν ${r.waiting}`;
+  `ουρά G (8245): στάλθηκαν ${r.sent}${r.failed ? `, απέτυχαν ${r.failed}` : ""}${r.twins ? `, δίδυμοι χωρίς αποστολή ${r.twins}` : ""} · σύνολο ${r.total} · περιμένουν ${r.waiting}`;
 
 export const spareLine = (live, dropped) =>
   `Google News περίσσευμα: ζωντανά σε αναμονή ${live.waiting}, αναλύσεις ${live.calls}, στάλθηκαν ${live.sent} · ` +

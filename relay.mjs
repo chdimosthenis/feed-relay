@@ -715,8 +715,10 @@ if (!FAST && G_ROWS && G_BACKLOG > 0) {
       gRowSources: new Set(ALL_TARGETS.filter((t) => t.gRow === true).map((t) => t.source)),
       post: (source, payload) => postOne({ t: { source }, kind: "rss", payload, viaFallback: false, refusalStatus: null, refusalMessage: null }),
       perRun: G_BACKLOG,
-      maxTotal: Number(process.env.GN_G_BACKLOG_MAX) || 0,
+      // 8254: μόνιμη αποστολή· χωρίς GN_G_BACKLOG_MAX δεν υπάρχει συνολικό όριο.
+      maxTotal: process.env.GN_G_BACKLOG_MAX ? Number(process.env.GN_G_BACKLOG_MAX) : Infinity,
       nowMs: Date.now(),
+      ctx: gn,
     });
     console.log(gBacklogLine(r));
   } catch (e) {

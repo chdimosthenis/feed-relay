@@ -68,6 +68,26 @@ export const PENDING_G = "P";
 /** Ο τίτλος δεν είναι μόνο «- domain» (όρος 1 του 8183· ίδιος κανόνας με το `gRowAllowed` του Worker). */
 export const hasRealTitle = (title) => (title ?? "").replace(/(?:^|\s+)-\s+[^-]*$/, "").trim() !== "";
 
+/**
+ * ΧΑΡΤΗΣ 8254: ΕΝΑ G ΑΝΑ ΠΗΓΗ + ΤΙΤΛΟ + ±12h ΣΕ ΚΑΘΕ RUN. Ο fetcher απαντά 202 και γράφει στο
+ * παρασκήνιο (`ctx.waitUntil`), άρα δύο POST της ίδιας πηγής τρέχουν ΠΑΡΑΛΛΗΛΑ εκεί και ο δίδυμος
+ * έλεγχός του δεν βλέπει το άλλο. Μετρημένο 17/12: AgrinioPress 49697970↔49697976, Imerisia
+ * 49699721↔49699867 και 49699728↔49700047 (δύο Google ID για το ίδιο άρθρο, ίδιο fetched_at).
+ * Το κλειδί: τίτλος χωρίς « - Εκδότης», κενά ενοποιημένα.
+ */
+export const G_TWIN_MS = 12 * 3600_000;
+export const gTitleKey = (title) => (title ?? "").replace(/(?:^|\s+)-\s+[^-]*$/, "").replace(/\s+/g, " ").trim();
+/** true ⇒ υπάρχει ήδη G ίδιου τίτλου ±12h σε αυτό το run· αλλιώς το γράφει και γυρίζει false. */
+export function gSeenTwin(ctx, source, title, at) {
+  const m = (ctx.gSeen ??= new Map());
+  const list = m.get(source) ?? m.set(source, []).get(source);
+  const k = gTitleKey(title);
+  const t = Number.isFinite(at) ? at : null;
+  if (list.some((x) => x.k === k && (x.t === null || t === null || Math.abs(x.t - t) <= G_TWIN_MS))) return true;
+  list.push({ k, t });
+  return false;
+}
+
 /** Πόσα νεότερα του φορτίου κρατά ο Worker (`AGGREGATOR_ITEMS_PER_POST`). Μόνο
  * αυτά ελέγχονται και αναλύονται· ό,τι πέφτει πιο κάτω δεν μπαίνει στη βάση, και
  * αν ανέβει αργότερα, η D1 θα πει τότε αν το έχει. */
@@ -333,6 +353,8 @@ export function finalizePrimary(plan, ctx, today) {
       // 8183: πηγή άρνησης, άλυτο, με τίτλο ⇒ φεύγει με Google και περιμένει το λύσιμο.
       else if (plan.gRows && hasRealTitle(f.title)) {
         entries[f.key] = [PENDING_G, today];
+        // 8254: ο δίδυμος της ίδιας αποστολής φεύγει (ο fetcher τον κόβει)· οι ουρά-G το βλέπουν.
+        gSeenTwin(ctx, plan.source, f.title, f.at);
         gSent++;
       }
     }
