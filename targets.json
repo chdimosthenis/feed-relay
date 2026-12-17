@@ -59,6 +59,14 @@
     "referer": "https://efkozani.gr"
   },
   {
+    "source": "Η Άποψη",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Aiapopsi.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://iapopsi.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Aiapopsi.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el",
+    "gRow": true
+  },
+  {
     "source": "Η Εποχή",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aepohi.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
