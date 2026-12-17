@@ -73,19 +73,26 @@ export const hasRealTitle = (title) => (title ?? "").replace(/(?:^|\s+)-\s+[^-]*
  * παρασκήνιο (`ctx.waitUntil`), άρα δύο POST της ίδιας πηγής τρέχουν ΠΑΡΑΛΛΗΛΑ εκεί και ο δίδυμος
  * έλεγχός του δεν βλέπει το άλλο. Μετρημένο 17/12: AgrinioPress 49697970↔49697976, Imerisia
  * 49699721↔49699867 και 49699728↔49700047 (δύο Google ID για το ίδιο άρθρο, ίδιο fetched_at).
- * Το κλειδί: τίτλος χωρίς « - Εκδότης», κενά ενοποιημένα.
+ * Το κλειδί (8256): ΟΛΟΚΛΗΡΟΣ ο τίτλος, μόνο κενά ενοποιημένα. ⛔ ΟΧΙ αποκοπή του τελευταίου « - …»:
+ * το «Παναθηναϊκός - Ολυμπιακός: …» και το «Παναθηναϊκός - ΑΕΚ: …» θα γίνονταν ψευδείς δίδυμοι, και
+ * ψευδής δίδυμος = χαμένο άρθρο. Οι δίδυμοι της Google στην ίδια πηγή έχουν ήδη τον ίδιο ακριβώς
+ * τίτλο, μαζί με την ίδια ετικέτα εκδότη στο τέλος.
  */
 export const G_TWIN_MS = 12 * 3600_000;
-export const gTitleKey = (title) => (title ?? "").replace(/(?:^|\s+)-\s+[^-]*$/, "").replace(/\s+/g, " ").trim();
-/** true ⇒ υπάρχει ήδη G ίδιου τίτλου ±12h σε αυτό το run· αλλιώς το γράφει και γυρίζει false. */
-export function gSeenTwin(ctx, source, title, at) {
+export const gTitleKey = (title) => (title ?? "").replace(/\s+/g, " ").trim();
+/**
+ * Ο αδελφός (ίδιος τίτλος ±12h) που ήδη γράφτηκε σε αυτό το run, ή null· αν δεν υπάρχει, γράφει
+ * αυτό το στοιχείο με `ref` (null = ζωντανή G, αλλιώς το στοιχείο της ουράς).
+ */
+export function gSeenTwin(ctx, source, title, at, ref = null) {
   const m = (ctx.gSeen ??= new Map());
   const list = m.get(source) ?? m.set(source, []).get(source);
   const k = gTitleKey(title);
   const t = Number.isFinite(at) ? at : null;
-  if (list.some((x) => x.k === k && (x.t === null || t === null || Math.abs(x.t - t) <= G_TWIN_MS))) return true;
-  list.push({ k, t });
-  return false;
+  const hit = list.find((x) => x.k === k && (x.t === null || t === null || Math.abs(x.t - t) <= G_TWIN_MS));
+  if (hit) return hit;
+  list.push({ k, t, ref });
+  return null;
 }
 
 /** Πόσα νεότερα του φορτίου κρατά ο Worker (`AGGREGATOR_ITEMS_PER_POST`). Μόνο

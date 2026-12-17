@@ -152,15 +152,16 @@ export async function gBacklog({ record, gRowSources, post, perRun, maxTotal = I
   r.waiting = lists.reduce((n, l) => n + l.length, 0);
   if (room <= 0 || r.waiting === 0) return r;
   // 8254: ένα ανά πηγή + τίτλο + ±12h σε όλο το run (και μαζί με τις ζωντανές G του `ctx.gSeen`).
-  // Ο δίδυμος μαρκάρεται «g» ΧΩΡΙΣ αποστολή: δεν ξαναδιαλέγεται, και αν αναλυθεί αργότερα ο
-  // fetcher τον κάνει εκδότη ή τον κόβει ως γνωστό.
+  // 8256: ο δίδυμος ΔΕΝ στέλνεται, και μαρκάρεται «g» ΜΟΝΟ αν ο αδελφός του έφυγε επιτυχώς σε αυτό
+  // το run (ζωντανή G ή στοιχείο ουράς που δεν απέτυχε). Αλλιώς μένει όπως ήταν για το επόμενο run.
   const ready = new Map();
+  const twinsOf = [];
   let picked = 0;
   for (const it of roundRobin(lists)) {
     if (picked >= room) break;
-    if (gSeenTwin(ctx, it.source, it.d.title, it.d.pub)) {
-      it.d.g = nowMs;
-      r.twins++;
+    const sib = gSeenTwin(ctx, it.source, it.d.title, it.d.pub, it);
+    if (sib) {
+      twinsOf.push([it, sib.ref]);
       continue;
     }
     add(ready, it.source, { t: it.d.title, u: it.d.link, at: it.d.pub, key: it.key, it });
@@ -171,6 +172,12 @@ export async function gBacklog({ record, gRowSources, post, perRun, maxTotal = I
   r.failed = failed.size;
   for (const [source, items] of ready)
     for (const x of items) if (!failed.has(`${source}|${x.key}`)) x.it.d.g = nowMs;
+  for (const [it, sib] of twinsOf) {
+    const ok = sib === null || (sib.d.g === nowMs && !failed.has(`${sib.source}|${sib.key}`));
+    if (!ok) continue;
+    it.d.g = nowMs;
+    r.twins++;
+  }
   record.gBacklogSent = total + r.sent;
   r.total = record.gBacklogSent;
   r.waiting -= r.sent + r.twins;

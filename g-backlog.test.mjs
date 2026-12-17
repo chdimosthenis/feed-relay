@@ -146,9 +146,35 @@ test("8254: ζωντανή G του ίδιου run ⇒ ο δίδυμος της 
   assert.equal(r.sent, 1);
 });
 
-test("8254: το κλειδί αγνοεί « - Εκδότης» και τα διπλά κενά, όχι όμως πηγή", () => {
+test("8256: κλειδί = ολόκληρος ο τίτλος (κενά ενοποιημένα), χωρίς αποκοπή· όχι μεταξύ πηγών", () => {
   const ctx = {};
-  assert.equal(gSeenTwin(ctx, "A", `${AGR} - AgrinioPress`, 0), false);
-  assert.equal(gSeenTwin(ctx, "A", `${AGR.replace(/ /g, "  ")} - agriniopress.gr`, 3600_000), true);
-  assert.equal(gSeenTwin(ctx, "B", `${AGR} - B`, 0), false);
+  assert.equal(gSeenTwin(ctx, "A", `${AGR} - AgrinioPress`, 0), null);
+  assert.ok(gSeenTwin(ctx, "A", `${AGR.replace(/ /g, "  ")}  - AgrinioPress`, 3600_000));
+  assert.equal(gSeenTwin(ctx, "B", `${AGR} - AgrinioPress`, 0), null);
+});
+
+test("8256: «Παναθηναϊκός - Ολυμπιακός» και «Παναθηναϊκός - ΑΕΚ» ΔΕΝ είναι δίδυμοι, με ή χωρίς ετικέτα εκδότη", async () => {
+  for (const suffix of ["", " - Primesport"]) {
+    const record = rec({ Primesport: [
+      ["p1", 0, `Παναθηναϊκός - Ολυμπιακός: Η ώρα και το κανάλι${suffix}`],
+      ["p2", 5, `Παναθηναϊκός - ΑΕΚ: Η ώρα και το κανάλι${suffix}`],
+    ] });
+    const r = await gBacklog({ record, gRowSources: new Set(["Primesport"]), post: poster().post, perRun: 9, nowMs: 1, ctx: {} });
+    assert.equal(r.sent, 2, suffix || "χωρίς ετικέτα");
+    assert.equal(r.twins, 0);
+  }
+});
+
+test("8256: ο δίδυμος μαρκάρεται ΜΟΝΟ αν ο αδελφός του στάλθηκε· αλλιώς μένει για το επόμενο run", async () => {
+  const record = rec({ Imerisia: [["s1", 0, `${IM1} - Ημερησία`], ["s2", 1, `${IM1} - Ημερησία`]] });
+  const fail = poster("Imerisia");
+  const r = await gBacklog({ record, gRowSources: G2, post: fail.post, perRun: 9, nowMs: 3, ctx: {} });
+  assert.equal(r.sent, 0);
+  assert.equal(r.failed, 1);
+  assert.equal(r.twins, 0);
+  for (const d of Object.values(record.dropped.Imerisia)) assert.equal(d.g, undefined, "κανένα σημάδι");
+  const ok = await gBacklog({ record, gRowSources: G2, post: poster().post, perRun: 9, nowMs: 4, ctx: {} });
+  assert.equal(ok.sent, 1);
+  assert.equal(ok.twins, 1);
+  for (const d of Object.values(record.dropped.Imerisia)) assert.equal(d.g, 4);
 });
