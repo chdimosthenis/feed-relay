@@ -117,6 +117,14 @@
     "gRow": true
   },
   {
+    "source": "Χρόνος Κοζάνης",
+    "kind": "rss",
+    "url": "https://news.google.com/rss/search?q=site%3Axronos-kozanis.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
+    "referer": "https://xronos-kozanis.gr",
+    "wideUrl": "https://news.google.com/rss/search?q=site%3Axronos-kozanis.gr%20when%3A7d&hl=el&gl=GR&ceid=GR:el",
+    "gRow": true
+  },
+  {
     "source": "AgrinioNews",
     "kind": "rss",
     "url": "https://news.google.com/rss/search?q=site%3Aagrinionews.gr%20when%3A1d&hl=el&gl=GR&ceid=GR:el",
